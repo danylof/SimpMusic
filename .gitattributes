@@ -1,0 +1,6 @@
+# LFM-RADIO fork. Keep our root CLAUDE.md when merging upstream, which rewrites
+# its own CLAUDE.md every release. Needs once per clone: git config merge.ours.driver true
+/CLAUDE.md merge=ours
+
+# Shell scripts stay LF so they run in Git Bash on Windows.
+*.sh text eol=lf
