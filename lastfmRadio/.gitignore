@@ -1,0 +1,3 @@
+/build
+# Recorded Last.fm responses are personal listening data, and this fork is public (SPEC §6.3).
+/src/commonTest/resources/fixtures/
