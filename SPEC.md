@@ -323,6 +323,7 @@ Tidal's app is closed, so here the station is delivered as a **playlist** rebuil
 | 2026-11-25 | — | Spec drafted |
 | 2026-12-11 | 8.0 | Forks `danylof/SimpMusic` + `danylof/SimpMusic-core`, feature branches, docs, `merge=ours`. Baseline Full debug builds play on desktop (Windows) and on a Mi Pad 4 (Android 16). Desktop needs `mpvSetupAll --no-configuration-cache` once per clone. |
 | 2026-12-11 | 8.1 | `:lastfmRadio` module: read client, shared 4 req/s limiter, raw-body cache (memory + files, stale fallback), Pano ports; 35 jvmTests green. **Open:** live "fetch my top artists" check waits for a Last.fm Pro key (§7). |
+| 2026-12-11 | 8.2 | Engine (§4.1–4.7), `RadioSession` (cold start + background expansion, feedback) and the `previewStation` task. All §6.1 property tests pass on a synthetic graph (68 jvmTests). **Open:** live preview sign-off for the stations waits for the key. |
 
 ## 11. Open questions
 
