@@ -52,3 +52,19 @@ kotlin {
 tasks.withType<CompileArtProfileTask> {
     enabled = false
 }
+
+// Station preview (SPEC §6.2): ./gradlew :lastfmRadio:previewStation --args="--user <name> --station discovery --n 50"
+// Runs the jvm target's main() with its runtime classpath. The tool reads the API key from
+// local.properties itself, so the key never passes through Gradle's configuration (or its cache).
+tasks.register<JavaExec>("previewStation") {
+    group = "lastfm radio"
+    description = "Prints a station's picks and balance report from live Last.fm data."
+    val main = kotlin.jvm().compilations.getByName("main")
+    classpath(main.output.allOutputs, main.runtimeDependencyFiles)
+    mainClass.set("org.simpmusic.lastfmradio.preview.PreviewStationKt")
+    // Windows consoles default to a legacy code page, which garbles non-Latin artist names.
+    jvmArgs("-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8")
+    systemProperty("lfm.localProperties", rootProject.file("local.properties").absolutePath)
+    // Under build/: gitignored, and the cached responses are personal listening data.
+    systemProperty("lfm.cacheDir", layout.buildDirectory.dir("preview-cache").get().asFile.absolutePath)
+}
