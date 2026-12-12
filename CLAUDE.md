@@ -38,7 +38,8 @@ Layering: `composeApp → core/domain → core/data → service modules (incl. :
 ./gradlew :lastfmRadio:jvmTest                         # our unit tests — run after every engine/client change
 ./gradlew :lastfmRadio:previewStation --args="--user <name> --station discovery --n 50"   # live tuning tool (SPEC §6.2; created in phase 8.2)
 ./gradlew :domain:jvmTest :data:jvmTest                # upstream tests touching code we hooked into
-./gradlew :desktopApp:run                              # desktop app (needs mpv natives: ./gradlew :composeApp:mpvSetupAll, or system libmpv)
+./gradlew :desktopApp:run                              # desktop app; once per clone first: ./gradlew --no-configuration-cache :composeApp:mpvSetupAll
+                                                       #   (run doesn't stage libmpv itself; the setup task breaks the configuration cache)
 ./gradlew :androidApp:installDebug                     # phone; debug id is com.maxrave.simpmusic.dev
 git grep -n "LFM-RADIO"                                # every edit we made to upstream files
 ```
