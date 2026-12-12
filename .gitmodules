@@ -1,3 +1,4 @@
 [submodule "core"]
     path = core
-    url = https://github.com/maxrave-dev/core
+    # LFM-RADIO: points at the fork; upstream is https://github.com/maxrave-dev/core
+    url = https://github.com/danylof/SimpMusic-core
