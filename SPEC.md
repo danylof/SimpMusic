@@ -107,6 +107,14 @@ Scoring, from best to worst signal:
 
 If nothing passes, **skip the pick and draw another**. Never fall back to "first search result". Cache resolved and failed matches (30 days) so repeat picks cost nothing.
 
+*As built (8.3):*
+- The rules, the token-set ratio and the cache live in `:lastfmRadio` (`match/TrackMatcher.kt`) as pure functions, tested on the JVM.
+- `core/data` only supplies the search: one page of `YouTube.search(…, FILTER_SONG)`, as upstream's link import does. `getSearchDataSong` fetches three pages, which is too slow at ten picks per batch.
+- Titles are compared without brackets, " - …" suffixes or a featured-artist part, so "X - 2011 Remaster" still matches "X".
+- A failed search is never cached.
+- ±10 % / ±15 s means whichever tolerance is larger.
+- Upstream's `trackMatchScore` was considered and not used: its title threshold (Dice 0.6) is looser than this spec's.
+
 ### 3.4 Queue integration (core fork)
 
 - New constant in `core/domain/src/commonMain/kotlin/com/maxrave/domain/utils/PlaylistId.kt`:
@@ -304,6 +312,15 @@ Tidal's app is closed, so here the station is delivered as a **playlist** rebuil
 - Official TIDAL developer API (`openapi.tidal.com/v2`, OAuth with playlist write and search scopes). **Verify the current endpoints, scopes and ToS before building**, because the API is still evolving.
 - Delivery: a desktop-only action in the fork ("Send station to Tidal") or a small CLI next to the preview tool. Decide at that point.
 
+### 8.6 Side feature: Recognised playlist (Android)
+This is not part of the radio, but it ships in the same fork. Every song that upstream's song recognition names is saved to a local playlist, "Recognised". This replaces Shazam's sync to Spotify, which SimpMusic can't receive.
+- Saving: `composeApp/.../recognition/RecognisedPlaylist.kt`.
+  - It saves only a YouTube Music result (songs, then videos) that passes upstream's `trackMatchScore`. If none passes, it saves nothing.
+  - It creates the playlist on first use and again if it is deleted, and it skips duplicates.
+  - The playlist id is stored under a DataStore key of its own.
+- Hooks: one status line in the Android recognition sheet, and one Koin line. Strings are in `values/lfm_radio_strings.xml`, so upstream's `strings.xml` stays untouched.
+- **Done when:** recognising a song on the phone adds it to "Recognised" once, and an unmatched song is reported and not added.
+
 ---
 
 ## 9. Constraints and merge hygiene
@@ -324,6 +341,8 @@ Tidal's app is closed, so here the station is delivered as a **playlist** rebuil
 | 2026-12-11 | 8.0 | Forks `danylof/SimpMusic` + `danylof/SimpMusic-core`, feature branches, docs, `merge=ours`. Baseline Full debug builds play on desktop (Windows) and on a Mi Pad 4 (Android 16). Desktop needs `mpvSetupAll --no-configuration-cache` once per clone. |
 | 2026-12-11 | 8.1 | `:lastfmRadio` module: read client, shared 4 req/s limiter, raw-body cache (memory + files, stale fallback), Pano ports; 35 jvmTests green. **Open:** live "fetch my top artists" check waits for a Last.fm Pro key (§7). |
 | 2026-12-11 | 8.2 | Engine (§4.1–4.7), `RadioSession` (cold start + background expansion, feedback) and the `previewStation` task. All §6.1 property tests pass on a synthetic graph (68 jvmTests). **Open:** live preview sign-off for the stations waits for the key. |
+| 2026-12-12 | 8.3 | Code complete, not yet verified live. Built so far:<br>• Matcher (§3.3 rules and 30-day cache in `:lastfmRadio`).<br>• `LastfmRadioQueue` in `core/data`, called from one `loadMore` branch in each handler; it prefetches the next batch and falls back once to YouTube related tracks after 2 empty batches.<br>• `reportedPlaylistId` exclusion and queue id `RDSIMPLASTFM_<KIND>`.<br>• Temporary debug command: type `lfm:discovery` (or `lfm:similar <artist>`, plus `new=`/`alpha=`/`tau=`) in the search bar.<br>**Open:** the "hour of Discovery" check waits for the key. The fallback notice reaches the queue UI in 8.4 (it's exposed as `LastfmRadioQueue.notice`). |
+| 2026-12-12 | 8.6 | Recognised playlist: code and 8 jvmTests; the Android debug build compiles. **Open:** on-device check. |
 
 ## 11. Open questions
 
