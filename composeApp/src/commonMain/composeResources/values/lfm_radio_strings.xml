@@ -7,4 +7,29 @@
     <string name="lfm_recognised_already">Already in Recognised</string>
     <string name="lfm_recognised_not_found">Not found on YouTube Music, so not saved</string>
     <string name="lfm_recognised_failed">Couldn't save to Recognised</string>
+
+    <string name="lfm_radio">Last.fm Radio</string>
+    <string name="lfm_radio_subtitle">Endless stations from your Last.fm listening</string>
+    <string name="lfm_station_library">Library</string>
+    <string name="lfm_station_library_hint">Only artists you've played, leaning to tracks you've played less</string>
+    <string name="lfm_station_mix">Mix</string>
+    <string name="lfm_station_mix_hint">Your favourites with their close neighbours</string>
+    <string name="lfm_station_discovery">Discovery</string>
+    <string name="lfm_station_discovery_hint">Artists you've never played, reached through your taste</string>
+    <string name="lfm_station_similar">Similar to…</string>
+    <string name="lfm_station_similar_hint">One artist and its neighbourhood</string>
+    <string name="lfm_radio_artist">Artist</string>
+    <string name="lfm_radio_familiar">Familiar</string>
+    <string name="lfm_radio_new">New</string>
+    <string name="lfm_radio_popular">Popular</string>
+    <string name="lfm_radio_niche">Niche</string>
+    <string name="lfm_radio_focused">Focused</string>
+    <string name="lfm_radio_varied">Varied</string>
+    <string name="lfm_radio_defaults">Defaults</string>
+    <string name="lfm_radio_play">Play</string>
+    <string name="lfm_radio_starting">Starting… the first time can take a little while</string>
+    <string name="lfm_radio_no_key">This build has no Last.fm API key</string>
+    <string name="lfm_radio_not_logged_in">Log in to Last.fm in Settings first</string>
+    <string name="lfm_radio_nothing_playable">Nothing playable came back. Try again, or another station.</string>
+    <string name="lfm_radio_need_artist">Enter an artist</string>
 </resources>

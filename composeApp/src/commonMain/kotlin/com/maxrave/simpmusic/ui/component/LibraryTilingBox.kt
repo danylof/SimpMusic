@@ -39,6 +39,7 @@ import com.maxrave.domain.data.model.library.LibraryCollectionPreview
 import com.maxrave.domain.data.model.library.LibraryOverview
 import com.maxrave.simpmusic.Platform
 import com.maxrave.simpmusic.getPlatform
+import com.maxrave.simpmusic.lastfmradio.LastfmRadioCard // LFM-RADIO
 import com.maxrave.simpmusic.ui.component.taste.libraryCardColor
 import com.maxrave.simpmusic.ui.navigation.destination.library.LibraryDynamicPlaylistDestination
 import com.maxrave.simpmusic.ui.screen.library.LibraryDynamicPlaylistType
@@ -136,6 +137,7 @@ fun LibraryTilingBox(
                 container = container,
             ) { open(LibraryDynamicPlaylistType.ReplayMix) }
         }
+        LastfmRadioCard(container) // LFM-RADIO: the station picker (SPEC §5), under Replay Mix
         if (getPlatform() == Platform.Android) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 followedCard(Modifier.weight(1f))

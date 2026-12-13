@@ -152,6 +152,7 @@ import com.maxrave.domain.utils.FilterState
 import com.maxrave.domain.utils.connectArtists
 import com.maxrave.domain.utils.toListName
 import com.maxrave.logger.Logger
+import com.maxrave.simpmusic.lastfmradio.LastfmRadioNotice // LFM-RADIO
 import com.maxrave.simpmusic.Platform
 import com.maxrave.simpmusic.expect.copyToClipboard
 import com.maxrave.simpmusic.expect.shareUrl
@@ -1137,6 +1138,7 @@ fun QueueBottomSheet(
                                                 animationMode = MarqueeAnimationMode.Immediately,
                                             ).focusable(),
                                 )
+                                LastfmRadioNotice(rememberSurfaceDarkColors().content) // LFM-RADIO: fallback line (SPEC §3.4)
                             }
                         },
                         navigationIcon = {

@@ -3,6 +3,7 @@ package com.maxrave.simpmusic.di
 import com.maxrave.simpmusic.recognition.RecognisedPlaylist // LFM-RADIO
 import com.maxrave.simpmusic.BuildKonfig // LFM-RADIO
 import org.simpmusic.lastfmradio.api.LastfmReadConfig // LFM-RADIO
+import com.maxrave.simpmusic.lastfmradio.LastfmRadioViewModel // LFM-RADIO
 import com.maxrave.simpmusic.viewModel.AlbumViewModel
 import com.maxrave.simpmusic.utils.VersionManager
 import com.maxrave.simpmusic.viewModel.AnalyticsViewModel
@@ -258,5 +259,6 @@ val viewModelModule =
         single { RecognisedPlaylist(searchRepository = get(), localPlaylistRepository = get(), dataStoreManager = get()) }
         // LFM-RADIO: the read key for Last.fm Radio. core/data asks for it lazily; BuildKonfig only exists here.
         single { LastfmReadConfig(apiKey = BuildKonfig.lastfmApiKey) }
+        viewModel { LastfmRadioViewModel(dataStoreManager = get(), queue = get(), mediaPlayerHandler = get()) } // LFM-RADIO
 
     }
