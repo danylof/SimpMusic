@@ -132,6 +132,8 @@ kotlin {
             api(projects.common)
             api(projects.domain)
             implementation(projects.data)
+            // LFM-RADIO: Last.fm Radio (SPEC §3.1), for the station config and the API key handed to core/data.
+            implementation(projects.lastfmRadio)
 
             // Last.fm (gated: real scrobbler for full builds, no-op stub for FOSS builds).
             // `api` rather than `implementation` so :androidApp can hand it the credentials from
