@@ -124,6 +124,7 @@ If nothing passes, **skip the pick and draw another**. Never fall back to "first
 - `reportedPlaylistId` in both handlers: exclude Last.fm Radio ids the same way `REPLAY_MIX_PLAYLIST_ID` is excluded. It is a made-up id and must never be sent to YouTube.
 - Failure fallback: if the session fails twice in a row (network, empty batch), fall back once to YouTube related tracks for the last track, and show a one-line notice in the queue UI ("Last.fm unavailable, playing YouTube radio").
 - Queue restore (`mayBeRestoreQueue` / `restoreQueueAndPlay`): persist the station config plus recent session history in DataStore, and rebuild the session on restore so the radio keeps going after an app restart.
+  *As built (8.4):* no hook in the restore code was needed. Upstream already restores the queue with its id. `LastfmRadioQueue` saves `SavedStation` (settings + last 300 picks) after every batch. When a restored queue whose id matches calls `loadMore`, it rebuilds the session with that history, so tracks don't repeat and spacing holds across the restart.
 - Batch size 10. Upstream's paging trigger decides when `loadMore` fires; the session pre-computes the next batch in the background so `loadMore` returns quickly.
 
 ### 3.5 Session and app wiring
@@ -200,6 +201,10 @@ Exclusions: anything I scrobbled in the last 7 days (`user.getRecentTracks`), an
 - Skipped within 30 s → that artist's session weight × 0.5, and its direct neighbours × 0.9.
 - Loved in SimpMusic (already sent to Last.fm via `setLoved`) → artist × 1.5.
 - Feedback is per session. It isn't written back as a persistent profile change (Last.fm's own data stays the source of truth).
+- *As built (8.4):* `LastfmRadioQueue` reads both signals from state upstream already publishes, so the handlers needed no hooks.
+  - **Skip:** the playing track changed more than 3 s before its end (`isEarlyExit`).
+  - **Love:** the playing track's `liked` flag turned on.
+  - Feedback isn't saved across a restart.
 
 ### 4.8 Cold start (time to first track)
 
@@ -222,7 +227,7 @@ MVP (phase 4):
   - **Focused ↔ Varied** (`τ`)
   Settings persist per station in DataStore.
 - Now-playing / queue header shows the station name. The existing `isRadioQueue` UI ("Radio mix") already lights up because the id starts with `RD`.
-- Strings go in `composeApp/src/commonMain/composeResources/values/strings.xml` (default English only; upstream translates through Crowdin, so don't edit other locales).
+- Strings go in `composeApp/src/commonMain/composeResources/values/lfm_radio_strings.xml` (English only). This is a file of our own rather than upstream's `strings.xml`, so upstream merges never conflict on it. Compose merges every file in `values/`. Don't edit other locales; upstream translates through Crowdin.
 - Icons: follow upstream's Material Symbols procedure in `docs/upstream-guide.md` §"Add a New Icon".
 
 Later: a "why this track" line in the queue ("Similar to Boards of Canada · 0.82").
@@ -341,8 +346,9 @@ This is not part of the radio, but it ships in the same fork. Every song that up
 | 2026-12-11 | 8.0 | Forks `danylof/SimpMusic` + `danylof/SimpMusic-core`, feature branches, docs, `merge=ours`. Baseline Full debug builds play on desktop (Windows) and on a Mi Pad 4 (Android 16). Desktop needs `mpvSetupAll --no-configuration-cache` once per clone. |
 | 2026-12-11 | 8.1 | `:lastfmRadio` module: read client, shared 4 req/s limiter, raw-body cache (memory + files, stale fallback), Pano ports; 35 jvmTests green. **Open:** live "fetch my top artists" check waits for a Last.fm Pro key (§7). |
 | 2026-12-11 | 8.2 | Engine (§4.1–4.7), `RadioSession` (cold start + background expansion, feedback) and the `previewStation` task. All §6.1 property tests pass on a synthetic graph (68 jvmTests). **Open:** live preview sign-off for the stations waits for the key. |
-| 2026-12-12 | 8.3 | Code complete, not yet verified live. Built so far:<br>• Matcher (§3.3 rules and 30-day cache in `:lastfmRadio`).<br>• `LastfmRadioQueue` in `core/data`, called from one `loadMore` branch in each handler; it prefetches the next batch and falls back once to YouTube related tracks after 2 empty batches.<br>• `reportedPlaylistId` exclusion and queue id `RDSIMPLASTFM_<KIND>`.<br>• Temporary debug command: type `lfm:discovery` (or `lfm:similar <artist>`, plus `new=`/`alpha=`/`tau=`) in the search bar.<br>**Open:** the "hour of Discovery" check waits for the key. The fallback notice reaches the queue UI in 8.4 (it's exposed as `LastfmRadioQueue.notice`). |
+| 2026-12-12 | 8.3 | Code complete, not yet verified live. Built so far:<br>• Matcher (§3.3 rules and 30-day cache in `:lastfmRadio`).<br>• `LastfmRadioQueue` in `core/data`, called from one `loadMore` branch in each handler; it prefetches the next batch and falls back once to YouTube related tracks after 2 empty batches.<br>• `reportedPlaylistId` exclusion and queue id `RDSIMPLASTFM_<KIND>`.<br>• A temporary `lfm:<station>` search command, removed again in 8.4.<br>**Open:** the "hour of Discovery" check waits for the key. The fallback notice reaches the queue UI in 8.4 (it's exposed as `LastfmRadioQueue.notice`). |
 | 2026-12-12 | 8.6 | Recognised playlist: code and 8 jvmTests; the Android debug build compiles. **Open:** on-device check. |
+| 2026-12-12 | 8.4 | Code complete; needs the key and a device check. Built:<br>• A "Last.fm Radio" card under Replay Mix opens the picker: station chips, Similar-to artist field, the three sliders (saved per station) and Defaults.<br>• Restore after restart and skip/love feedback live in `LastfmRadioQueue` (no new handler hooks).<br>• Similar-to stations are named after their artist in the queue header.<br>• The fallback notice shows under the queue name.<br>**Open:** §6.4 on device. |
 
 ## 11. Open questions
 
