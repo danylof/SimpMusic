@@ -107,7 +107,6 @@ import com.maxrave.simpmusic.Platform
 import com.maxrave.simpmusic.expect.ui.DesktopMiniPlayerClearance
 import com.maxrave.simpmusic.expect.ui.PlatformBackHandler
 import com.maxrave.simpmusic.expect.ui.SongRecognitionSheet
-import com.maxrave.simpmusic.lastfmradio.startLastfmRadioFromSearch // LFM-RADIO
 import com.maxrave.simpmusic.expect.ui.VerticalScrollBar
 import com.maxrave.simpmusic.expect.ui.layerBackdrop
 import com.maxrave.simpmusic.expect.ui.rememberBackdrop
@@ -1096,10 +1095,7 @@ fun SearchScreen(
                         // shared links, so it plays or opens straight away instead of being
                         // searched for as text. Anything else falls through to a normal search.
                         val deepLink = query.toAppDeepLinkOrNull()
-                        // LFM-RADIO: temporary "lfm:discovery" command that starts a station (SPEC §8.3).
-                        if (startLastfmRadioFromSearch(query, sharedViewModel::makeToast)) {
-                            focusManager.clearFocus()
-                        } else if (deepLink != null) {
+                        if (deepLink != null) {
                             focusManager.clearFocus()
                             sharedViewModel.setIntent(GenericIntent(data = deepLink))
                         } else if (query.isNotEmpty()) {
