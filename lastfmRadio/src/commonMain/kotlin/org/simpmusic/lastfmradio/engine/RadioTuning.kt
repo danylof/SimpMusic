@@ -71,6 +71,20 @@ data class RadioTuning(
     val skipArtistFactor: Double = 0.5,
     val skipNeighbourFactor: Double = 0.9,
     val loveArtistFactor: Double = 1.5,
+    // Matcher: Last.fm pick → YouTube Music video (§3.3)
+    /** Minimum token-set similarity of the two base titles (brackets and " - …" removed). */
+    val matchTitleSimilarity: Double = 0.85,
+    /** A known length may differ by this share or by [matchDurationSeconds], whichever is larger. */
+    val matchDurationRatio: Double = 0.10,
+    val matchDurationSeconds: Int = 15,
+    /** Words naming another version; a result with one is rejected unless the Last.fm title has it too. */
+    val matchRejectWords: List<String> =
+        listOf("live", "cover", "karaoke", "instrumental", "remix", "sped up", "slowed", "nightcore", "8d", "reverb"),
+    /** How long a resolved or definitely-unmatched pick is remembered. */
+    val matchCacheDays: Int = 30,
+    // Queue (§3.4)
+    /** Consecutive failed batches before the queue falls back once to YouTube's related tracks. */
+    val failedBatchesBeforeFallback: Int = 2,
 )
 
 enum class StationKind {
