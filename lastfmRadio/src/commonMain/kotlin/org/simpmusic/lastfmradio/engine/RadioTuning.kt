@@ -85,6 +85,10 @@ data class RadioTuning(
     // Queue (§3.4)
     /** Consecutive failed batches before the queue falls back once to YouTube's related tracks. */
     val failedBatchesBeforeFallback: Int = 2,
+    /** Picks saved for a restart (§3.4): enough to keep spacing and avoid repeats for ~20 hours. */
+    val savedHistoryLimit: Int = 300,
+    /** A track left this close to its end finished rather than being skipped. */
+    val endSlackSeconds: Int = 3,
 )
 
 enum class StationKind {
