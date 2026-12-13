@@ -1,5 +1,6 @@
 package com.maxrave.simpmusic.di
 
+import com.maxrave.simpmusic.recognition.RecognisedPlaylist // LFM-RADIO
 import com.maxrave.simpmusic.viewModel.AlbumViewModel
 import com.maxrave.simpmusic.utils.VersionManager
 import com.maxrave.simpmusic.viewModel.AnalyticsViewModel
@@ -251,5 +252,7 @@ val viewModelModule =
                 bridge = get(),
             )
         }
+        // LFM-RADIO: saves recognised songs; one instance, so its lock covers every recognition sheet.
+        single { RecognisedPlaylist(searchRepository = get(), localPlaylistRepository = get(), dataStoreManager = get()) }
 
     }

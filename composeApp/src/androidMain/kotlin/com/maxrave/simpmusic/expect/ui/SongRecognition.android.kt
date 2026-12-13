@@ -66,6 +66,8 @@ import coil3.compose.AsyncImage
 import com.maxrave.domain.utils.Telemetry
 import com.maxrave.simpmusic.extension.findActivity
 import com.maxrave.simpmusic.recognition.Recognition
+import com.maxrave.simpmusic.recognition.RecognisedPlaylist
+import com.maxrave.simpmusic.recognition.RecognisedStatus
 import com.maxrave.simpmusic.recognition.SongRecognizer
 import com.maxrave.simpmusic.ui.component.SurfaceDarkColors
 import com.maxrave.simpmusic.ui.component.rememberSurfaceDarkColors
@@ -83,6 +85,7 @@ import com.maxrave.simpmusic.ui.theme.ArtworkShape
 import com.maxrave.simpmusic.ui.theme.typo
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import simpmusic.composeapp.generated.resources.Res
 import simpmusic.composeapp.generated.resources.login_sync_open_settings
 import simpmusic.composeapp.generated.resources.recognize_allow_mic
@@ -122,6 +125,9 @@ actual fun SongRecognitionSheet(
     // Bumped by Try again and Listen again; each value is one pass.
     var attempt by remember { mutableIntStateOf(0) }
     var recognition by remember { mutableStateOf<Recognition>(Recognition.Listening) }
+    // LFM-RADIO: every song named here is also saved to the local "Recognised" playlist.
+    val recognisedPlaylist = koinInject<RecognisedPlaylist>()
+    var saveResult by remember { mutableStateOf<RecognisedPlaylist.SaveResult?>(null) }
 
     val micLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -142,7 +148,10 @@ actual fun SongRecognitionSheet(
         if (!micGranted) return@LaunchedEffect
         recognition = Recognition.Listening
         Telemetry.event("feature", "name" to "song_recognition")
+        saveResult = null // LFM-RADIO
         recognition = SongRecognizer.recognize(onIdentifying = { recognition = Recognition.Identifying })
+        // LFM-RADIO: the save itself outlives this effect; only the wait for its result is cancelled.
+        (recognition as? Recognition.Found)?.let { saveResult = recognisedPlaylist.saveAsync(it.title, it.artist).await() }
     }
 
     fun close(then: () -> Unit = {}) {
@@ -253,6 +262,7 @@ actual fun SongRecognitionSheet(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                RecognisedStatus(saveResult, colors.subtitle) // LFM-RADIO
                             }
                             Column(
                                 modifier = Modifier.padding(top = 6.dp),
