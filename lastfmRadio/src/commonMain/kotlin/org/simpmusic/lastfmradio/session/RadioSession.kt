@@ -84,6 +84,8 @@ class RadioSession(
     private val tuning: RadioTuning = RadioTuning(),
     random: Random = Random.Default,
     private val clock: WallClock = WallClock.System,
+    /** Picks from before an app restart (§3.4), oldest first; they count as played. */
+    restoredHistory: List<RadioPick> = emptyList(),
 ) {
     private val drawRandom = random
     private val expandRandom = Random(random.nextLong())
@@ -115,6 +117,13 @@ class RadioSession(
     private val failedMatches = mutableSetOf<TrackKey>()
     private val exhausted = mutableSetOf<ArtistKey>()
     private val trackLists = mutableMapOf<ArtistKey, List<CatalogTrack>>()
+
+    // Runs after the fields above (Kotlin runs initialisers and init blocks in source order). A
+    // rebuilt station keeps its spacing and never replays a track it already handed out.
+    init {
+        history += restoredHistory
+        restoredHistory.mapTo(playedTracks) { it.trackKey }
+    }
 
     /** Session-only artist multipliers from skips and loves (§4.7). */
     private val feedback = MutableStateFlow<Map<ArtistKey, Double>>(emptyMap())
