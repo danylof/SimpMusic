@@ -41,7 +41,21 @@ interface RadioDataSource {
 
     /** Global listeners and the user's own plays of [artist]. */
     suspend fun artistStats(artist: String): ArtistStats?
+
+    /** `tag.getTopArtists`: the artists most tagged [tag], strongest first (Tag station, SPEC §2). */
+    suspend fun tagTopArtists(
+        tag: String,
+        limit: Int,
+    ): List<String>?
+
+    /** `artist.getTopTags`, strongest first, weights 0–100 relative to the top tag. */
+    suspend fun artistTopTags(artist: String): List<TagWeight>?
 }
+
+data class TagWeight(
+    val name: String,
+    val weight: Int,
+)
 
 data class ArtistPlays(
     val name: String,

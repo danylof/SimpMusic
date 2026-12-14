@@ -29,6 +29,14 @@ class LastfmJsonTest {
     }
 
     @Test
+    fun `artist top tags read as a list, whether Last-fm sends several or one`() {
+        val tags = decode<TopTagsResponse>(SampleResponses.ARTIST_TOP_TAGS).toptags.tag
+        assertEquals(listOf(LfmTag("dubstep", 100), LfmTag("electronic", 61), LfmTag("seen live", 0)), tags)
+        val single = decode<TopTagsResponse>(SampleResponses.ARTIST_TOP_TAGS_SINGLE).toptags.tag
+        assertEquals(listOf(LfmTag("ambient", 100)), single)
+    }
+
+    @Test
     fun `user top artists keep the user's play counts, ranks and paging`() {
         val page = decode<TopArtistsResponse>(SampleResponses.USER_TOP_ARTISTS).topartists.toPage()
         assertEquals(listOf("Boards of Canada", "Burial"), page.items.map { it.name })

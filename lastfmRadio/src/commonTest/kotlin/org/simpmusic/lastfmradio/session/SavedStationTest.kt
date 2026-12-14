@@ -39,7 +39,13 @@ class SavedStationTest {
     fun aRestoredStationNeitherRepeatsTracksNorBreaksSpacingAcrossTheRestart() =
         runTest {
             val lib = SyntheticLibrary()
-            for (station in listOf(StationConfig(StationKind.MIX), StationConfig(StationKind.DISCOVERY))) {
+            val stations =
+                listOf(
+                    StationConfig(StationKind.MIX),
+                    StationConfig(StationKind.DISCOVERY),
+                    StationConfig(StationKind.TAG, seedTag = lib.tagName(1)),
+                )
+            for (station in stations) {
                 val before = session(station, lib, seed = 1).draw(200)
                 val saved = SavedStation.decode(SavedStation.of(station, before, tuning).encode())!!
                 assertEquals(station, saved.config())

@@ -12,6 +12,8 @@ data class RadioSuggestions(
     val rediscover: String? = null,
     /** Any of the user's all-time top artists. */
     val random: String? = null,
+    /** One of the user's top genres, for a Tag station (not an artist, so not in [artists]). */
+    val genre: String? = null,
 ) {
     val artists: List<String> get() = listOfNotNull(recent, rediscover, random)
 }

@@ -26,6 +26,9 @@ enum class LastfmMethod(
 
     /** Not in the SPEC §3.2 TTL table; treated like the rest of the graph data. */
     TAG_TOP_ARTISTS("tag.getTopArtists", 14.days),
+
+    /** The user's genres (SPEC §2, Tag). An artist's tags settle like its stats, over months. */
+    ARTIST_TOP_TAGS("artist.getTopTags", 30.days),
 }
 
 /** Chart periods accepted by `user.getTopArtists` and `user.getTopTracks`. */

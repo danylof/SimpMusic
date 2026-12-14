@@ -155,4 +155,39 @@ class SyntheticLibrary(
         val userPlays = overallPlays[index] ?: if (index in lightlyPlayed) 2L else 0L
         return ArtistStats(listeners[index], userPlays)
     }
+
+    /** Genres are arcs of [TAG_SPAN] artists: "tag 0" is artists 0–99, "tag 1" 100–199, and so on. */
+    fun tagName(k: Int) = "tag $k"
+
+    fun tagOf(index: Int) = index / TAG_SPAN
+
+    private val tagCount = (universeSize + TAG_SPAN - 1) / TAG_SPAN
+
+    override suspend fun tagTopArtists(
+        tag: String,
+        limit: Int,
+    ): List<String>? {
+        record("tagTopArtists")
+        val k = (0 until tagCount).firstOrNull { tagName(it).equals(tag.trim(), ignoreCase = true) } ?: return emptyList()
+        return (k * TAG_SPAN until minOf((k + 1) * TAG_SPAN, universeSize))
+            .sortedByDescending { listeners[it] }
+            .take(limit)
+            .map(::name)
+    }
+
+    /** Own genre 100, the junk tag every artist carries 60, the next arc's genre 30. */
+    override suspend fun artistTopTags(artist: String): List<TagWeight>? {
+        record("artistTopTags")
+        val k = tagOf(indexOf(artist) ?: return null)
+        return listOf(
+            TagWeight(tagName(k), 100),
+            TagWeight(JUNK_TAG, 60),
+            TagWeight(tagName((k + 1) % tagCount), 30),
+        )
+    }
+
+    companion object {
+        const val TAG_SPAN = 100
+        const val JUNK_TAG = "seen live"
+    }
 }

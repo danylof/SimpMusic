@@ -46,6 +46,7 @@ import org.simpmusic.lastfmradio.engine.sampleCandidate
 import org.simpmusic.lastfmradio.engine.samplingWeight
 import org.simpmusic.lastfmradio.engine.secondHopSources
 import org.simpmusic.lastfmradio.engine.slotRules
+import org.simpmusic.lastfmradio.engine.tagSeedWeights
 import org.simpmusic.lastfmradio.engine.trackWeight
 import kotlin.random.Random
 
@@ -360,7 +361,12 @@ class RadioSession(
                 statsRequested += key
                 source.artistStats(seed)?.let { stats[key] = it }
             }
-            else -> {
+            StationKind.TAG -> {
+                loadTagArtists()
+                // An artist is drawable once its familiarity is known: info for the strongest few first.
+                fetchStats(budget = tuning.fetchChunk)
+            }
+            StationKind.LIBRARY, StationKind.MIX, StationKind.DISCOVERY -> {
                 source.topArtists(COLD_START_PERIOD, tuning.topArtistsPerPeriod)?.let { charts[COLD_START_PERIOD] = it }
                 rebuildProfile()
             }
@@ -409,10 +415,12 @@ class RadioSession(
         }
 
     private suspend fun expandGraph() {
+        if (station.kind == StationKind.TAG) return expandTag()
         val sources =
             when (station.kind) {
-                // Library plays only the user's own artists: the graph would add nothing it may use.
-                StationKind.LIBRARY -> emptyList()
+                // Library plays only the user's own artists, and Tag stays on its genre: the graph
+                // would add nothing either may use.
+                StationKind.LIBRARY, StationKind.TAG -> emptyList()
                 StationKind.SIMILAR_ARTIST -> seedWeights.keys.filter { it !in firstHop }
                 StationKind.MIX, StationKind.DISCOVERY -> expandRandom.pickSeeds(seedWeights, tuning.seedCount, firstHop.keys)
             }
@@ -462,8 +470,23 @@ class RadioSession(
             when (station.kind) {
                 StationKind.LIBRARY, StationKind.DISCOVERY -> profile.weights
                 StationKind.MIX -> mixSeedWeights(profile, loved, tuning.mixLovedShare)
-                StationKind.SIMILAR_ARTIST -> seedWeights
+                StationKind.SIMILAR_ARTIST, StationKind.TAG -> seedWeights
             }
+    }
+
+    /** Tag's stand-in for the graph: its artists come from the tag alone. */
+    private suspend fun expandTag() {
+        // A tag.getTopArtists call that failed at the cold start gets another go every round.
+        if (seedWeights.isEmpty()) loadTagArtists()
+        // As in Discovery: the strongest artists and L_ref (§4.3) before the rest of the pre-cut.
+        fetchStats(budget = tuning.earlyStatsArtists)
+    }
+
+    /** The Tag station's artists, strongest first (§2 Tag). An unknown tag leaves the station empty. */
+    private suspend fun loadTagArtists() {
+        val artists = source.tagTopArtists(requireNotNull(station.seedTag), tuning.tagArtistLimit) ?: return
+        for (name in artists) names.getOrPut(ArtistKey.of(name)) { name }
+        seedWeights = tagSeedWeights(artists, tuning.tagRankExponent)
     }
 
     private fun addRecent(tracks: List<TrackRef>) {

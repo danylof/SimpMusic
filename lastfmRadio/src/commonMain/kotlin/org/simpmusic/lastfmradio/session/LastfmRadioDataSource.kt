@@ -8,6 +8,7 @@ import org.simpmusic.lastfmradio.engine.ArtistStats
 import org.simpmusic.lastfmradio.engine.CatalogTrack
 import org.simpmusic.lastfmradio.engine.RadioDataSource
 import org.simpmusic.lastfmradio.engine.SimilarArtist
+import org.simpmusic.lastfmradio.engine.TagWeight
 import org.simpmusic.lastfmradio.engine.TrackPlays
 import org.simpmusic.lastfmradio.engine.TrackRef
 
@@ -87,4 +88,22 @@ class LastfmRadioDataSource(
             .artistInfo(artist, username = user)
             .getOrNull()
             ?.let { ArtistStats(listeners = it.listeners, userPlays = it.userplaycount) }
+
+    override suspend fun tagTopArtists(
+        tag: String,
+        limit: Int,
+    ): List<String>? =
+        client
+            .tagTopArtists(tag, limit)
+            .getOrNull()
+            ?.items
+            ?.map { it.name }
+            ?.filter { it.isNotBlank() }
+
+    override suspend fun artistTopTags(artist: String): List<TagWeight>? =
+        client
+            .artistTopTags(artist)
+            .getOrNull()
+            ?.filter { it.name.isNotBlank() }
+            ?.map { TagWeight(it.name, it.count ?: 0) }
 }

@@ -4,6 +4,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import okio.FileSystem
 import okio.Path.Companion.toPath
+import org.simpmusic.lastfmradio.api.LastfmPeriod
 import org.simpmusic.lastfmradio.api.LastfmReadClient
 import org.simpmusic.lastfmradio.api.LastfmReadConfig
 import org.simpmusic.lastfmradio.engine.BalanceReport
@@ -16,13 +17,15 @@ import org.simpmusic.lastfmradio.engine.StationKind
 import org.simpmusic.lastfmradio.engine.balanceReport
 import org.simpmusic.lastfmradio.session.LastfmRadioDataSource
 import org.simpmusic.lastfmradio.session.RadioSession
+import org.simpmusic.lastfmradio.session.genresOf
 import java.io.File
 import java.util.Properties
 import kotlin.random.Random
 import kotlin.system.exitProcess
 
-private const val USAGE = """Usage: ./gradlew :lastfmRadio:previewStation --args="--user <name> --station library|mix|discovery|similar [options]"
+private const val USAGE = """Usage: ./gradlew :lastfmRadio:previewStation --args="--user <name> --station library|mix|discovery|similar|tag [options]"
   --artist <name>   seed artist, required for --station similar
+  --tag <tag>       Last.fm tag, required for --station tag (quote it if it has spaces)
   --n <count>       picks to print (default 50)
   --new <d>         Familiar ↔ New, 0..1 (default: the station's preset)
   --alpha <α>       Popular ↔ Niche, 0..0.6 (default 0.25)
@@ -68,6 +71,13 @@ internal suspend fun previewStation(
     tuning: RadioTuning = RadioTuning(),
 ): String =
     coroutineScope {
+        // A Tag preview also shows the genres the picker would offer, to check the stoplist on real tags.
+        val genres =
+            if (station.kind == StationKind.TAG) {
+                source.topArtists(LastfmPeriod.OVERALL, tuning.topArtistsPerPeriod)?.let { source.genresOf(it, tuning) }
+            } else {
+                null
+            }
         val session = RadioSession(station, source, this, tuning, random)
         val started = System.nanoTime()
         session.prepare()
@@ -82,6 +92,7 @@ internal suspend fun previewStation(
         val reference = session.referenceListeners
         buildString {
             appendLine(describe(station))
+            genres?.let { appendLine("Your genres: ${it.joinToString(", ").ifEmpty { "(none)" }}") }
             appendLine(
                 "Pool: ${pool.size} artists (${pool.count { it.familiarity == Familiarity.KNOWN }} known, " +
                     "${pool.count { it.familiarity == Familiarity.NEW }} new) · L_ref ${reference?.let(::compact) ?: "?"} · " +
@@ -110,7 +121,7 @@ internal suspend fun previewStation(
 private fun describe(station: StationConfig) =
     buildString {
         append("Station ${station.kind.name.lowercase()}")
-        station.seedArtist?.let { append(" (\"$it\")") }
+        (station.seedArtist ?: station.seedTag)?.let { append(" (\"$it\")") }
         append(" · d ${station.newShare} · α ${station.popularityAlpha} · τ ${station.temperature}")
     }
 
@@ -154,6 +165,7 @@ internal fun parseArgs(args: Array<String>): PreviewOptions? {
             "mix" -> StationKind.MIX
             "discovery" -> StationKind.DISCOVERY
             "similar" -> StationKind.SIMILAR_ARTIST
+            "tag" -> StationKind.TAG
             else -> return null
         }
     val station =
@@ -164,6 +176,7 @@ internal fun parseArgs(args: Array<String>): PreviewOptions? {
                 popularityAlpha = values["alpha"]?.toDouble() ?: StationConfig.DEFAULT_ALPHA,
                 temperature = values["tau"]?.toDouble() ?: StationConfig.DEFAULT_TEMPERATURE,
                 seedArtist = values["artist"],
+                seedTag = values["tag"],
             )
         }.getOrElse {
             System.err.println(it.message)
