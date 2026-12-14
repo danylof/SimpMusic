@@ -216,7 +216,7 @@ fun LastfmRadioSheet(
 
 /** One slider with its two plain-language ends ("Familiar" … "New"). */
 @Composable
-private fun TuningSlider(
+internal fun TuningSlider(
     start: StringResource,
     end: StringResource,
     value: Double,

@@ -153,6 +153,7 @@ import com.maxrave.domain.utils.connectArtists
 import com.maxrave.domain.utils.toListName
 import com.maxrave.logger.Logger
 import com.maxrave.simpmusic.lastfmradio.LastfmRadioNotice // LFM-RADIO
+import com.maxrave.simpmusic.lastfmradio.LastfmSongRadioAction // LFM-RADIO
 import com.maxrave.simpmusic.Platform
 import com.maxrave.simpmusic.expect.copyToClipboard
 import com.maxrave.simpmusic.expect.shareUrl
@@ -1873,6 +1874,7 @@ fun NowPlayingBottomSheet(
                         )
                         hideModalBottomSheet()
                     }
+                    LastfmSongRadioAction(uiState.songUIState.videoId) { hideModalBottomSheet() } // LFM-RADIO
                     Crossfade(targetState = changeMainLyricsProviderEnable) {
                         if (it) {
                             ActionButton(

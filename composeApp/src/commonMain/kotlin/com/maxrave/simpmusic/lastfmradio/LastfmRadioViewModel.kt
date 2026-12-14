@@ -33,9 +33,22 @@ data class StationTuning(
     val popularityAlpha: Double,
     val temperature: Double,
 ) {
+    /** False for a stored value from an older range; callers drop it rather than crash a station start. */
+    val isValid: Boolean
+        get() =
+            newShare in 0.0..1.0 &&
+                popularityAlpha in StationConfig.ALPHA_RANGE &&
+                temperature in StationConfig.TEMPERATURE_RANGE
+
     companion object {
         fun defaults(kind: StationKind) =
             StationTuning(StationConfig.defaultNewShare(kind), StationConfig.DEFAULT_ALPHA, StationConfig.DEFAULT_TEMPERATURE)
+
+        /**
+         * Song radio is for discovery: 70 % new artists, a stronger lean to less-listened artists than
+         * the stations' 0.25, and flatter sampling (τ 1.5) so it strays further from the song's artist.
+         */
+        val SONG_RADIO = StationTuning(newShare = 0.7, popularityAlpha = 0.4, temperature = 1.5)
     }
 }
 
@@ -78,7 +91,7 @@ class LastfmRadioViewModel(
             _state.update { state ->
                 state.copy(
                     kind = prefs?.kind ?: state.kind,
-                    tunings = state.tunings + prefs?.tunings.orEmpty().filterValues(::isValid),
+                    tunings = state.tunings + prefs?.tunings.orEmpty().filterValues { it.isValid },
                     seedArtist = prefs?.seedArtist.orEmpty(),
                 )
             }
@@ -136,7 +149,7 @@ class LastfmRadioViewModel(
     private fun tune(change: (StationTuning) -> StationTuning) {
         _state.update { state ->
             val next = change(state.tuning)
-            if (isValid(next)) state.copy(tunings = state.tunings + (state.kind to next)) else state
+            if (next.isValid) state.copy(tunings = state.tunings + (state.kind to next)) else state
         }
         viewModelScope.launch { save(_state.value) }
     }
@@ -156,13 +169,8 @@ class LastfmRadioViewModel(
         val json = Json { ignoreUnknownKeys = true }
 
         fun decode(text: String?): Prefs? = text?.let { runCatching { json.decodeFromString(Prefs.serializer(), it) }.getOrNull() }
-
-        /** A stored value from an older range is dropped rather than crashing the station start. */
-        fun isValid(tuning: StationTuning) =
-            tuning.newShare in 0.0..1.0 &&
-                tuning.popularityAlpha in StationConfig.ALPHA_RANGE &&
-                tuning.temperature in StationConfig.TEMPERATURE_RANGE
-
-        fun Float.rounded(): Double = (this * 100).roundToInt() / 100.0
     }
 }
+
+/** Slider values are kept to two decimals, so stored settings stay readable. */
+internal fun Float.rounded(): Double = (this * 100).roundToInt() / 100.0
