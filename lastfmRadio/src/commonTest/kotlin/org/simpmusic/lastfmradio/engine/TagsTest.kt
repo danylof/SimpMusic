@@ -3,7 +3,6 @@ package org.simpmusic.lastfmradio.engine
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Tag-station seeding and the user's genres (SPEC §2 Tag). */
@@ -79,13 +78,16 @@ class TagsTest {
     }
 
     @Test
-    fun theHomeGenreAvoidsThePreviousOneWhileAnotherRemains() {
-        val genres = listOf("shoegaze", "dream pop", "ambient")
+    fun theHomeGenresAreDistinctAndAvoidThePreviousOnesWhileOthersRemain() {
+        val genres = listOf("shoegaze", "dream pop", "ambient", "noise", "post-rock")
         repeat(50) { seed ->
-            val pick = Random(seed).suggestGenre(genres, avoid = listOf("Shoegaze"))
-            assertTrue(pick == "dream pop" || pick == "ambient", "seed $seed picked $pick")
+            val picks = Random(seed).suggestGenres(genres, 3, avoid = listOf("Shoegaze", "noise"))
+            assertEquals(3, picks.toSet().size, "seed $seed: $picks")
+            assertTrue("shoegaze" !in picks && "noise" !in picks, "seed $seed repeated a previous genre: $picks")
         }
-        assertEquals("shoegaze", Random(1).suggestGenre(listOf("shoegaze"), avoid = listOf("shoegaze")))
-        assertNull(Random(1).suggestGenre(emptyList()))
+        // Too few others: the previous ones fill in.
+        val few = Random(1).suggestGenres(listOf("shoegaze", "ambient"), 3, avoid = listOf("shoegaze"))
+        assertEquals(listOf("ambient", "shoegaze"), few)
+        assertTrue(Random(1).suggestGenres(emptyList(), 3).isEmpty())
     }
 }

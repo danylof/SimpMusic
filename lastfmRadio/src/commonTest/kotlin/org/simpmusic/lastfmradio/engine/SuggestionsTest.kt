@@ -3,12 +3,12 @@ package org.simpmusic.lastfmradio.engine
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The Home panel's picks (SPEC §5.1): properties over many seeds, never exact names. */
 class SuggestionsTest {
+    private val tuning = RadioTuning()
+
     // All-time: a0 … a599, plays falling from 600 to 1. The quarter has a0 … a99; the week a0 … a29.
     private val overall = List(600) { ArtistPlays("a$it", (600 - it).toLong()) }
     private val quarter = overall.take(100)
@@ -16,35 +16,37 @@ class SuggestionsTest {
 
     private fun suggest(
         seed: Int,
-        avoid: Set<String> = emptySet(),
+        avoid: Collection<String> = emptySet(),
     ) = Random(seed).suggestArtists(week, quarter, overall, avoid.mapTo(HashSet()) { ArtistKey.of(it) })
 
-    private fun index(name: String?) = name!!.removePrefix("a").toInt()
+    private fun index(name: String) = name.removePrefix("a").toInt()
 
     @Test
-    fun eachCardComesFromItsOwnChart() {
+    fun eachKindGetsItsCountFromItsOwnChart() {
         repeat(200) { seed ->
             val s = suggest(seed)
-            assertTrue(index(s.recent) < RadioTuning().suggestRecentPool, "recent ${s.recent} isn't a top-10 artist this week")
-            val r = index(s.rediscover)
-            assertTrue(r >= 100, "rediscover ${s.rediscover} was played in the last 3 months")
-            assertTrue(600 - r >= RadioTuning().suggestRediscoverMinPlays, "rediscover ${s.rediscover} has too few plays")
-            assertTrue(index(s.random) < RadioTuning().suggestRandomPool, "random ${s.random} is outside the top 500")
+            for (kind in listOf(s.recent, s.rediscover, s.random)) assertEquals(tuning.suggestPerKind, kind.size, "short kind in $s")
+            for (a in s.recent) assertTrue(index(a) < tuning.suggestRecentPool, "recent $a isn't a top-10 artist this week")
+            for (a in s.rediscover) {
+                assertTrue(index(a) >= 100, "rediscover $a was played in the last 3 months")
+                assertTrue(600 - index(a) >= tuning.suggestRediscoverMinPlays, "rediscover $a has too few plays")
+            }
+            for (a in s.random) assertTrue(index(a) < tuning.suggestRandomPool, "random $a is outside the top 500")
         }
     }
 
     @Test
-    fun theThreeAreDistinct() {
+    fun noArtistAppearsTwiceOnThePanel() {
         repeat(200) { seed ->
             val s = suggest(seed)
-            assertEquals(3, s.artists.toSet().size, "duplicates in $s")
+            assertEquals(s.artists.size, s.artists.toSet().size, "duplicates in $s")
         }
     }
 
     @Test
     fun rediscoverFavoursHeavierOldArtists() {
         // a100 (500 plays) should come up far more often than a500 (100 plays): draws are ∝ plays.
-        val counts = List(2000) { index(suggest(it).rediscover) }.groupingBy { it < 300 }.eachCount()
+        val counts = List(2000) { index(suggest(it).rediscover.first()) }.groupingBy { it < 300 }.eachCount()
         assertTrue((counts[true] ?: 0) > (counts[false] ?: 0), "heavier half drawn ${counts[true]}, lighter half ${counts[false]}")
     }
 
@@ -52,16 +54,22 @@ class SuggestionsTest {
     fun aRefreshAvoidsThePreviousPanelWhilePossible() {
         repeat(100) { seed ->
             val before = suggest(seed)
-            val after = suggest(seed + 1000, avoid = before.artists.toSet())
-            for ((old, new) in before.artists.zip(after.artists)) assertNotEquals(old, new, "a refresh repeated $old")
+            val after = suggest(seed + 1000, avoid = before.artists)
+            val repeated = after.artists.intersect(before.artists.toSet())
+            assertTrue(repeated.isEmpty(), "a refresh repeated $repeated")
         }
     }
 
     @Test
-    fun emptyChartsGiveEmptyCards() {
+    fun aShortChartGivesFewerCards() {
+        val s = Random(1).suggestArtists(overall.take(2), overall.take(2), overall)
+        assertEquals(setOf("a0", "a1"), s.recent.toSet())
+        assertEquals(tuning.suggestPerKind, s.random.size)
+    }
+
+    @Test
+    fun emptyChartsGiveNoCards() {
         val s = Random(1).suggestArtists(emptyList(), emptyList(), emptyList())
-        assertNull(s.recent)
-        assertNull(s.rediscover)
-        assertNull(s.random)
+        assertTrue(s.artists.isEmpty())
     }
 }

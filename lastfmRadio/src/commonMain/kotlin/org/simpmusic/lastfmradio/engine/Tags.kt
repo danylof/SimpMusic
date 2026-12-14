@@ -80,14 +80,16 @@ fun topGenres(
 }
 
 /**
- * The Home panel's genre: uniform over [genres] (the user's top genres), passing over [avoid] (the
- * previous panel's, folded by [tagKey]) while another remains. Null when there are no genres.
+ * The Home panel's genres: [count] of [genres] (the user's top genres), uniform and distinct. Those in
+ * [avoid] (the previous panel's, folded by [tagKey]) come last, so they're used only when too few
+ * others remain.
  */
-fun Random.suggestGenre(
+fun Random.suggestGenres(
     genres: List<String>,
+    count: Int,
     avoid: Collection<String> = emptyList(),
-): String? {
+): List<String> {
     val avoidKeys = avoid.mapTo(HashSet(), ::tagKey)
-    val fresh = genres.filter { tagKey(it) !in avoidKeys }.ifEmpty { genres }
-    return if (fresh.isEmpty()) null else fresh[nextInt(fresh.size)]
+    val (fresh, previous) = genres.partition { tagKey(it) !in avoidKeys }
+    return (fresh.shuffled(this) + previous.shuffled(this)).take(count)
 }
