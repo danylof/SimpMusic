@@ -24,9 +24,11 @@ data class SavedStation(
     val temperature: Double,
     val seedArtist: String? = null,
     val history: List<SavedPick> = emptyList(),
+    val seedTag: String? = null,
 ) {
     /** Null when the saved values no longer pass [StationConfig]'s checks (e.g. a range changed). */
-    fun config(): StationConfig? = runCatching { StationConfig(kind, newShare, popularityAlpha, temperature, seedArtist) }.getOrNull()
+    fun config(): StationConfig? =
+        runCatching { StationConfig(kind, newShare, popularityAlpha, temperature, seedArtist, seedTag) }.getOrNull()
 
     /** The saved picks as session history. Scores aren't kept; history only needs keys and familiarity. */
     fun picks(): List<RadioPick> =
@@ -59,6 +61,7 @@ data class SavedStation(
             temperature = config.temperature,
             seedArtist = config.seedArtist,
             history = history.takeLast(tuning.savedHistoryLimit).map { SavedPick(it.artist, it.title, it.familiarity) },
+            seedTag = config.seedTag,
         )
 
         /** Null for anything unreadable: a missing station is better than a crash on restore. */

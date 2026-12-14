@@ -110,6 +110,31 @@ data class RadioTuning(
     val suggestRandomPool: Int = 500,
     /** The panel's picks are re-rolled when they are older than this. */
     val suggestRefreshHours: Int = 12,
+    // Tag stations and the user's genres (SPEC §2 Tag)
+    /** Artists a Tag station takes from tag.getTopArtists (one request). */
+    val tagArtistLimit: Int = 500,
+    /**
+     * ρ: the tag's k-th artist (k from 1) seeds with weight k^(−ρ). Below 1 the long tail keeps real
+     * airtime: at 0.5 the top 50 of 500 artists hold about a third of the total weight.
+     */
+    val tagRankExponent: Double = 0.5,
+    /** The user's genres come from the tags of this many all-time top artists (one artist.getTopTags each). */
+    val genreArtists: Int = 30,
+    /** Genres offered in the picker; the Home panel's genre card draws from the same list. */
+    val genreCount: Int = 12,
+    /** η: an artist counts towards the user's genres with plays^η, so one obsession can't set them all. */
+    val genrePlaysExponent: Double = 0.5,
+    /** Tags weaker than this on Last.fm's 0–100 scale (relative to the artist's top tag) are noise. */
+    val genreMinTagWeight: Int = 10,
+    /** A genre needs this many of the user's artists, so one artist's odd tag can't become one. */
+    val genreMinArtists: Int = 2,
+    /** Common tags that aren't genres. Compared after [tagKey] folding; typing one in the picker still works. */
+    val genreStoplist: Set<String> =
+        setOf(
+            "seen live", "favorites", "favourites", "favorite", "favourite", "my favorites", "albums i own",
+            "love", "loved", "awesome", "beautiful", "amazing", "cool", "spotify", "under 2000 listeners",
+            "female vocalists", "male vocalists", "female vocalist", "male vocalist", "all", "music",
+        ),
 )
 
 enum class StationKind {
@@ -124,6 +149,12 @@ enum class StationKind {
 
     /** One artist and its neighbourhood; the user's profile only filters recent plays and known/new. */
     SIMILAR_ARTIST,
+
+    /**
+     * One Last.fm tag (a genre, mostly): the tag's top artists and nothing reached through the
+     * similarity graph, so the station stays on genre. The profile works as in Similar-to.
+     */
+    TAG,
 }
 
 /**
@@ -137,6 +168,8 @@ data class StationConfig(
     val temperature: Double = DEFAULT_TEMPERATURE,
     /** [StationKind.SIMILAR_ARTIST] only. */
     val seedArtist: String? = null,
+    /** [StationKind.TAG] only: the tag as the user typed or chose it, e.g. "shoegaze". */
+    val seedTag: String? = null,
 ) {
     init {
         require(newShare in 0.0..1.0) { "newShare must be in [0, 1]" }
@@ -144,6 +177,7 @@ data class StationConfig(
         require(temperature in TEMPERATURE_RANGE) { "temperature must be in $TEMPERATURE_RANGE" }
         require(kind != StationKind.LIBRARY || newShare == 0.0) { "Library plays only artists the user has played" }
         require(kind != StationKind.SIMILAR_ARTIST || !seedArtist.isNullOrBlank()) { "Similar-to needs a seed artist" }
+        require(kind != StationKind.TAG || !seedTag.isNullOrBlank()) { "A Tag station needs a tag" }
     }
 
     companion object {
@@ -158,6 +192,7 @@ data class StationConfig(
                 StationKind.MIX -> 0.3
                 StationKind.DISCOVERY -> 0.8
                 StationKind.SIMILAR_ARTIST -> 0.5
+                StationKind.TAG -> 0.5
             }
     }
 }

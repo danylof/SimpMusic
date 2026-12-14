@@ -64,7 +64,17 @@ internal object SampleResponses {
         "tags":{"tag":[{"name":"dubstep","url":"https://www.last.fm/tag/dubstep"}]},
         "bio":{"published":"01 Jan 2006","summary":"…","content":"…"}}}"""
 
-    const val ERROR_NOT_FOUND = """{"error":6,"message":"The artist you supplied could not be found","links":[]}"""
+    /** artist.getTopTags: counts are 0–100, relative to the top tag. */
+    const val ARTIST_TOP_TAGS =
+        """{"toptags":{"tag":[{"count":100,"name":"dubstep","url":"https://www.last.fm/tag/dubstep"},
+        {"count":"61","name":"electronic","url":"https://www.last.fm/tag/electronic"},
+        {"count":0,"name":"seen live","url":"https://www.last.fm/tag/seen+live"}],"@attr":{"artist":"Burial"}}}"""
+
+    /** An artist with a single tag gets an object, not a one-element list. */
+    const val ARTIST_TOP_TAGS_SINGLE =
+        """{"toptags":{"tag":{"count":100,"name":"ambient","url":"https://www.last.fm/tag/ambient"},"@attr":{"artist":"Nobody"}}}"""
+
+    const val ERROR_NOT_FOUND ="""{"error":6,"message":"The artist you supplied could not be found","links":[]}"""
 
     const val ERROR_RATE_LIMIT = """{"error":29,"message":"Rate Limit Exceeded"}"""
 

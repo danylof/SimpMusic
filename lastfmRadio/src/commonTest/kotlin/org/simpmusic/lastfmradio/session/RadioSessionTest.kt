@@ -32,6 +32,12 @@ class RadioSessionTest {
 
     private fun similarTo(lib: SyntheticLibrary) = StationConfig(StationKind.SIMILAR_ARTIST, seedArtist = lib.name(lib.profile.first()))
 
+    /** Tag 1 is artists 100–199: a mix of profile artists and artists the user never played. */
+    private fun tag(
+        lib: SyntheticLibrary,
+        alpha: Double = StationConfig.DEFAULT_ALPHA,
+    ) = StationConfig(StationKind.TAG, popularityAlpha = alpha, seedTag = lib.tagName(1))
+
     private fun TestScope.session(
         station: StationConfig,
         lib: SyntheticLibrary,
@@ -54,7 +60,7 @@ class RadioSessionTest {
     fun noArtistRepeatsWithinTheSpacingWindow() =
         runTest {
             val lib = SyntheticLibrary()
-            for (station in listOf(library, mix, discovery, similarTo(lib))) {
+            for (station in listOf(library, mix, discovery, similarTo(lib), tag(lib))) {
                 val report = balanceReport(session(station, lib).draw(500), null, RadioTuning().artistSpacing)
                 assertEquals(0, report.spacingViolations, "${station.kind}: artist repeated within 12 tracks")
                 assertEquals(0, report.trackRepeats, "${station.kind}: a track repeated")
@@ -111,7 +117,7 @@ class RadioSessionTest {
         runTest {
             val lib = SyntheticLibrary()
             val recent = lib.recent.map { TrackKey.of(it.artist, it.title) }.toSet()
-            for (station in listOf(library, mix, discovery, similarTo(lib))) {
+            for (station in listOf(library, mix, discovery, similarTo(lib), tag(lib))) {
                 val hits = session(station, lib).draw(300).filter { it.trackKey in recent }
                 assertTrue(hits.isEmpty(), "${station.kind} played recent scrobbles: $hits")
             }
@@ -143,6 +149,58 @@ class RadioSessionTest {
                 }
             val outside = session(similarTo(lib), lib).draw(200).filter { it.artistKey !in reachable }
             assertTrue(outside.isEmpty(), "picks outside two hops of the seed: $outside")
+        }
+
+    @Test
+    fun aTagStationStaysOnItsTag() =
+        runTest {
+            val lib = SyntheticLibrary()
+            val picks = session(tag(lib), lib).draw(300)
+            val offTag = picks.filter { lib.tagOf(it.artist.removePrefix("Artist ").toInt()) != 1 }
+            assertTrue(offTag.isEmpty(), "picks off the tag: $offTag")
+            assertNull(lib.calls["similarArtists"], "a Tag station doesn't need the similarity graph")
+        }
+
+    @Test
+    fun aTagStationKeepsItsNewArtistShare() =
+        runTest {
+            val lib = SyntheticLibrary()
+            for (d in listOf(0.3, 0.7)) {
+                val station = StationConfig(StationKind.TAG, newShare = d, seedTag = lib.tagName(1))
+                val picks = session(station, lib).draw(300)
+                val newShare = picks.count { it.familiarity == Familiarity.NEW } / picks.size.toDouble()
+                assertTrue(newShare in (d - 0.1)..(d + 0.1), "d = $d: new share $newShare")
+                val mislabelled = picks.filter { (it.familiarity == Familiarity.NEW) == lib.isKnown(it.artistKey) }
+                assertTrue(mislabelled.isEmpty(), "d = $d: known/new mislabelled: $mislabelled")
+            }
+        }
+
+    @Test
+    fun raisingAlphaLowersMedianListenersOnATagStation() =
+        runTest {
+            val lib = SyntheticLibrary()
+            val medians =
+                listOf(0.0, 0.3, 0.6).map { alpha ->
+                    referenceListeners(session(tag(lib, alpha), lib).draw(300).mapNotNull { it.listeners })!!
+                }
+            assertTrue(medians[0] > medians[1] && medians[1] > medians[2], "TAG medians by α: $medians")
+        }
+
+    @Test
+    fun anUnknownTagEndsEmptyInsteadOfStalling() =
+        runTest {
+            val lib = SyntheticLibrary()
+            val session = session(StationConfig(StationKind.TAG, seedTag = "no such tag"), lib)
+            assertTrue(session.nextPicks().isEmpty())
+        }
+
+    @Test
+    fun aTagStationStartsQuickly() =
+        runTest {
+            val lib = SyntheticLibrary(callDelay = 250.milliseconds)
+            val session = session(tag(lib), lib)
+            assertEquals(1, session.nextPicks(1).size)
+            assertTrue(testScheduler.currentTime <= 3_000, "first track after ${testScheduler.currentTime} ms")
         }
 
     @Test

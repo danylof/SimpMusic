@@ -4,8 +4,9 @@
  * Pano Scrobbler is licensed under the GNU General Public License v3, and so is this file.
  *
  * Changes for Last.fm Radio: trimmed to the artists and tracks of the methods in [LastfmMethod];
- * albums, tags, images, wikis, users and all write-side types dropped; artist.getInfo's nested
- * `stats` is flattened into [LfmArtist] by the client instead of through constructor defaults.
+ * albums, images, wikis, users and all write-side types dropped, and tags cut to a name and count;
+ * artist.getInfo's nested `stats` is flattened into [LfmArtist] by the client instead of through
+ * constructor defaults.
  */
 @file:OptIn(ExperimentalSerializationApi::class)
 
@@ -84,6 +85,14 @@ data class LfmTrack(
     val durationSeconds: Int? get() = duration?.takeIf { it > 0 }
 }
 
+/** artist.getTopTags: a tag and how strongly listeners apply it, 0–100 relative to the artist's top tag. */
+@Serializable
+data class LfmTag(
+    val name: String,
+    @Serializable(with = LenientIntSerializer::class)
+    val count: Int? = null,
+)
+
 /** Last.fm's per-entry `@attr`. */
 @Serializable
 data class LfmEntryAttr(
@@ -161,6 +170,17 @@ internal data class RecentTracksResponse(
 @Serializable
 internal data class LovedTracksResponse(
     val lovedtracks: TrackList,
+)
+
+@Serializable
+internal data class TagList(
+    @Serializable(with = TagListSerializer::class)
+    val tag: List<LfmTag> = emptyList(),
+)
+
+@Serializable
+internal data class TopTagsResponse(
+    val toptags: TagList,
 )
 
 @Serializable

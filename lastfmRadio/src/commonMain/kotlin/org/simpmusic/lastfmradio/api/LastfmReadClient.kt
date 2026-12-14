@@ -174,6 +174,14 @@ class LastfmReadClient(
             TopArtistsResponse.serializer(),
         ) { it.topartists.toPage() }
 
+    /** The tags listeners give [artist], strongest first, with [LfmTag.count] relative to the top tag (100). */
+    suspend fun artistTopTags(artist: String): LastfmResult<List<LfmTag>> =
+        fetch(
+            LastfmMethod.ARTIST_TOP_TAGS,
+            mapOf("artist" to artist, "autocorrect" to "1"),
+            TopTagsResponse.serializer(),
+        ) { it.toptags.tag }
+
     private suspend fun <W, T> fetch(
         method: LastfmMethod,
         params: Map<String, String>,

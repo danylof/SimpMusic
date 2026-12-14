@@ -78,6 +78,8 @@ internal object ArtistListSerializer : ArrayOrObjectSerializer<LfmArtist>(LfmArt
 
 internal object TrackListSerializer : ArrayOrObjectSerializer<LfmTrack>(LfmTrack.serializer())
 
+internal object TagListSerializer : ArrayOrObjectSerializer<LfmTag>(LfmTag.serializer())
+
 internal object LenientIntSerializer : KSerializer<Int?> {
     override val descriptor = Int.serializer().nullable.descriptor
 
