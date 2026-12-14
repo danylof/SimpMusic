@@ -56,6 +56,9 @@ data class LastfmRadioUiState(
     val kind: StationKind = StationKind.DISCOVERY,
     val tunings: Map<StationKind, StationTuning> = StationKind.entries.associateWith(StationTuning::defaults),
     val seedArtist: String = "",
+    val seedTag: String = "",
+    /** The user's top genres for the Tag chips; null until they've loaded. */
+    val genres: List<String>? = null,
     val loggedIn: Boolean = true,
     val available: Boolean = true,
     val starting: Boolean = false,
@@ -64,7 +67,7 @@ data class LastfmRadioUiState(
     val tuning: StationTuning get() = tunings.getValue(kind)
 }
 
-enum class LastfmRadioProblem { NO_KEY, NOT_LOGGED_IN, NOTHING_PLAYABLE, NEED_ARTIST }
+enum class LastfmRadioProblem { NO_KEY, NOT_LOGGED_IN, NOTHING_PLAYABLE, NEED_ARTIST, NEED_TAG }
 
 /**
  * Holds what the picker shows and starts the chosen station through [LastfmRadioQueue].
@@ -85,6 +88,9 @@ class LastfmRadioViewModel(
     private val _started = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val started: SharedFlow<Unit> = _started.asSharedFlow()
 
+    // Declared before init: initialisers run in source order, and init may already call loadGenres().
+    private var genresRequested = false
+
     init {
         viewModelScope.launch {
             val prefs = decode(dataStoreManager.getString(PREFS_KEY).first())
@@ -93,8 +99,10 @@ class LastfmRadioViewModel(
                     kind = prefs?.kind ?: state.kind,
                     tunings = state.tunings + prefs?.tunings.orEmpty().filterValues { it.isValid },
                     seedArtist = prefs?.seedArtist.orEmpty(),
+                    seedTag = prefs?.seedTag.orEmpty(),
                 )
             }
+            if (_state.value.kind == StationKind.TAG) loadGenres()
         }
         // Followed rather than read once: logging in from Settings and coming back enables Play.
         viewModelScope.launch {
@@ -102,9 +110,27 @@ class LastfmRadioViewModel(
         }
     }
 
-    fun select(kind: StationKind) = _state.update { it.copy(kind = kind, problem = null) }
+    fun select(kind: StationKind) {
+        _state.update { it.copy(kind = kind, problem = null) }
+        if (kind == StationKind.TAG) loadGenres()
+    }
 
     fun setSeedArtist(text: String) = _state.update { it.copy(seedArtist = text, problem = null) }
+
+    fun setSeedTag(text: String) = _state.update { it.copy(seedTag = text, problem = null) }
+
+    /**
+     * The Tag chips: about 30 artist.getTopTags calls the first time (~8 s at 4 req/s), cached for a
+     * month after. Only once the Tag station is chosen, so opening the picker costs nothing.
+     */
+    private fun loadGenres() {
+        if (genresRequested) return
+        genresRequested = true
+        viewModelScope.launch {
+            val genres = queue.userGenres()
+            _state.update { it.copy(genres = genres) }
+        }
+    }
 
     fun setNewShare(value: Float) = tune { it.copy(newShare = value.rounded()) }
 
@@ -122,6 +148,11 @@ class LastfmRadioViewModel(
             _state.update { it.copy(problem = LastfmRadioProblem.NEED_ARTIST) }
             return
         }
+        val tag = state.seedTag.trim()
+        if (state.kind == StationKind.TAG && tag.isEmpty()) {
+            _state.update { it.copy(problem = LastfmRadioProblem.NEED_TAG) }
+            return
+        }
         val tuning = state.tuning
         val config =
             StationConfig(
@@ -130,6 +161,7 @@ class LastfmRadioViewModel(
                 popularityAlpha = tuning.popularityAlpha,
                 temperature = tuning.temperature,
                 seedArtist = seed.takeIf { state.kind == StationKind.SIMILAR_ARTIST },
+                seedTag = tag.takeIf { state.kind == StationKind.TAG },
             )
         _state.update { it.copy(starting = true, problem = null) }
         viewModelScope.launch { save(state) }
@@ -155,7 +187,8 @@ class LastfmRadioViewModel(
     }
 
     private suspend fun save(state: LastfmRadioUiState) {
-        dataStoreManager.putString(PREFS_KEY, json.encodeToString(Prefs.serializer(), Prefs(state.kind, state.tunings, state.seedArtist)))
+        val prefs = Prefs(state.kind, state.tunings, state.seedArtist, state.seedTag)
+        dataStoreManager.putString(PREFS_KEY, json.encodeToString(Prefs.serializer(), prefs))
     }
 
     @Serializable
@@ -163,6 +196,7 @@ class LastfmRadioViewModel(
         val kind: StationKind,
         val tunings: Map<StationKind, StationTuning> = emptyMap(),
         val seedArtist: String = "",
+        val seedTag: String = "",
     )
 
     private companion object {

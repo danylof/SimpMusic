@@ -5,6 +5,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -59,13 +62,16 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.simpmusic.lastfmradio.engine.StationConfig
 import org.simpmusic.lastfmradio.engine.StationKind
+import org.simpmusic.lastfmradio.engine.tagKey
 import simpmusic.composeapp.generated.resources.Res
 import simpmusic.composeapp.generated.resources.lfm_radio
 import simpmusic.composeapp.generated.resources.lfm_radio_artist
 import simpmusic.composeapp.generated.resources.lfm_radio_defaults
 import simpmusic.composeapp.generated.resources.lfm_radio_familiar
 import simpmusic.composeapp.generated.resources.lfm_radio_focused
+import simpmusic.composeapp.generated.resources.lfm_radio_genres_loading
 import simpmusic.composeapp.generated.resources.lfm_radio_need_artist
+import simpmusic.composeapp.generated.resources.lfm_radio_need_tag
 import simpmusic.composeapp.generated.resources.lfm_radio_new
 import simpmusic.composeapp.generated.resources.lfm_radio_niche
 import simpmusic.composeapp.generated.resources.lfm_radio_no_key
@@ -75,7 +81,10 @@ import simpmusic.composeapp.generated.resources.lfm_radio_play
 import simpmusic.composeapp.generated.resources.lfm_radio_popular
 import simpmusic.composeapp.generated.resources.lfm_radio_starting
 import simpmusic.composeapp.generated.resources.lfm_radio_subtitle
+import simpmusic.composeapp.generated.resources.lfm_radio_tag
+import simpmusic.composeapp.generated.resources.lfm_radio_tag_nothing
 import simpmusic.composeapp.generated.resources.lfm_radio_varied
+import simpmusic.composeapp.generated.resources.lfm_radio_your_genres
 import simpmusic.composeapp.generated.resources.lfm_station_discovery
 import simpmusic.composeapp.generated.resources.lfm_station_discovery_hint
 import simpmusic.composeapp.generated.resources.lfm_station_library
@@ -84,6 +93,8 @@ import simpmusic.composeapp.generated.resources.lfm_station_mix
 import simpmusic.composeapp.generated.resources.lfm_station_mix_hint
 import simpmusic.composeapp.generated.resources.lfm_station_similar
 import simpmusic.composeapp.generated.resources.lfm_station_similar_hint
+import simpmusic.composeapp.generated.resources.lfm_station_tag
+import simpmusic.composeapp.generated.resources.lfm_station_tag_hint
 
 // LFM-RADIO: fork feature (SPEC §5). The Library entry and the station picker it opens.
 
@@ -137,7 +148,14 @@ fun LastfmRadioSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    // Scrolls on short screens once the Tag chips are showing.
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(Res.string.lfm_radio), style = typo().titleLarge)
@@ -165,6 +183,19 @@ fun LastfmRadioSheet(
                     keyboardActions = KeyboardActions(onGo = { viewModel.play() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+
+            if (state.kind == StationKind.TAG) {
+                OutlinedTextField(
+                    value = state.seedTag,
+                    onValueChange = viewModel::setSeedTag,
+                    label = { Text(stringResource(Res.string.lfm_radio_tag)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { viewModel.play() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                GenreChips(state.genres, chosen = state.seedTag, onPick = viewModel::setSeedTag)
             }
 
             val tuning = state.tuning
@@ -214,6 +245,33 @@ fun LastfmRadioSheet(
     }
 }
 
+/** The user's genres as one-tap choices for the Tag field; a line while they load. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GenreChips(
+    genres: List<String>?,
+    chosen: String,
+    onPick: (String) -> Unit,
+) {
+    if (genres == null) {
+        Text(stringResource(Res.string.lfm_radio_genres_loading), style = typo().bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    if (genres.isEmpty()) return
+    Column {
+        Text(stringResource(Res.string.lfm_radio_your_genres), style = typo().labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (genre in genres) {
+                FilterChip(
+                    selected = tagKey(genre) == tagKey(chosen),
+                    onClick = { onPick(genre) },
+                    label = { Text(genre) },
+                )
+            }
+        }
+    }
+}
+
 /** One slider with its two plain-language ends ("Familiar" … "New"). */
 @Composable
 internal fun TuningSlider(
@@ -248,8 +306,10 @@ private fun LastfmRadioUiState.problem(): StringResource? =
                 null -> null
                 LastfmRadioProblem.NO_KEY -> Res.string.lfm_radio_no_key
                 LastfmRadioProblem.NOT_LOGGED_IN -> Res.string.lfm_radio_not_logged_in
-                LastfmRadioProblem.NOTHING_PLAYABLE -> Res.string.lfm_radio_nothing_playable
+                LastfmRadioProblem.NOTHING_PLAYABLE ->
+                    if (kind == StationKind.TAG) Res.string.lfm_radio_tag_nothing else Res.string.lfm_radio_nothing_playable
                 LastfmRadioProblem.NEED_ARTIST -> Res.string.lfm_radio_need_artist
+                LastfmRadioProblem.NEED_TAG -> Res.string.lfm_radio_need_tag
             }
     }
 
@@ -259,6 +319,7 @@ private fun StationKind.title(): StringResource =
         StationKind.MIX -> Res.string.lfm_station_mix
         StationKind.DISCOVERY -> Res.string.lfm_station_discovery
         StationKind.SIMILAR_ARTIST -> Res.string.lfm_station_similar
+        StationKind.TAG -> Res.string.lfm_station_tag
     }
 
 private fun StationKind.hint(): StringResource =
@@ -267,6 +328,7 @@ private fun StationKind.hint(): StringResource =
         StationKind.MIX -> Res.string.lfm_station_mix_hint
         StationKind.DISCOVERY -> Res.string.lfm_station_discovery_hint
         StationKind.SIMILAR_ARTIST -> Res.string.lfm_station_similar_hint
+        StationKind.TAG -> Res.string.lfm_station_tag_hint
     }
 
 /**

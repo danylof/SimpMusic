@@ -18,7 +18,14 @@
     <string name="lfm_station_discovery_hint">Artists you've never played, reached through your taste</string>
     <string name="lfm_station_similar">Similar to…</string>
     <string name="lfm_station_similar_hint">One artist and its neighbourhood</string>
+    <string name="lfm_station_tag">Tag</string>
+    <string name="lfm_station_tag_hint">One genre or Last.fm tag: its top artists, without drifting off through similar ones</string>
     <string name="lfm_radio_artist">Artist</string>
+    <string name="lfm_radio_tag">Tag or genre</string>
+    <string name="lfm_radio_your_genres">Your genres</string>
+    <string name="lfm_radio_genres_loading">Finding your genres…</string>
+    <string name="lfm_radio_need_tag">Enter a tag, or pick one of your genres</string>
+    <string name="lfm_radio_tag_nothing">Nothing playable for this tag. Check the spelling, or try a broader one.</string>
     <string name="lfm_radio_familiar">Familiar</string>
     <string name="lfm_radio_new">New</string>
     <string name="lfm_radio_popular">Popular</string>
@@ -46,4 +53,6 @@
     <string name="lfm_home_rediscover_reason">Not played in 3 months</string>
     <string name="lfm_home_random">Random</string>
     <string name="lfm_home_random_reason">From your library</string>
+    <string name="lfm_home_genre">Genre</string>
+    <string name="lfm_home_genre_reason">One of your genres</string>
 </resources>

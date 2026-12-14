@@ -42,6 +42,7 @@ import com.maxrave.domain.repository.SearchRepository
 import com.maxrave.domain.utils.Resource
 import com.maxrave.logger.Logger
 import com.maxrave.simpmusic.ui.icon.AutoGraph
+import com.maxrave.simpmusic.ui.icon.GraphicEq
 import com.maxrave.simpmusic.ui.icon.History
 import com.maxrave.simpmusic.ui.icon.Refresh
 import com.maxrave.simpmusic.ui.icon.Shuffle
@@ -68,6 +69,8 @@ import org.simpmusic.lastfmradio.engine.RadioTuning
 import org.simpmusic.lastfmradio.engine.StationConfig
 import org.simpmusic.lastfmradio.engine.StationKind
 import simpmusic.composeapp.generated.resources.Res
+import simpmusic.composeapp.generated.resources.lfm_home_genre
+import simpmusic.composeapp.generated.resources.lfm_home_genre_reason
 import simpmusic.composeapp.generated.resources.lfm_home_random
 import simpmusic.composeapp.generated.resources.lfm_home_random_reason
 import simpmusic.composeapp.generated.resources.lfm_home_recent
@@ -79,7 +82,8 @@ import simpmusic.composeapp.generated.resources.lfm_home_subtitle
 import simpmusic.composeapp.generated.resources.lfm_home_title
 import kotlin.time.Clock
 
-// LFM-RADIO: fork feature (SPEC §5.1). The Home panel: three stations picked from the user's Last.fm charts.
+// LFM-RADIO: fork feature (SPEC §5.1). The Home panel: three artist stations from the user's Last.fm
+// charts and one genre station from their top tags.
 
 private const val TAG = "LfmRadio"
 
@@ -89,11 +93,12 @@ private const val PANEL_KEY = "lfm_radio_home"
 /** Rediscover leans familiar: mostly the forgotten artist and the artists around it you already know. */
 private const val REDISCOVER_NEW_SHARE = 0.3
 
-enum class SuggestionKind { RECENT, REDISCOVER, RANDOM }
+enum class SuggestionKind { RECENT, REDISCOVER, RANDOM, GENRE }
 
 data class SuggestionCard(
     val kind: SuggestionKind,
-    val artist: String,
+    /** The seed artist, or for [SuggestionKind.GENRE] the tag. */
+    val name: String,
     val photoUrl: String?,
 )
 
@@ -155,13 +160,15 @@ class LastfmRadioShelfViewModel(
         viewModelScope.launch {
             // Song radio's settings from Settings, so there is one place to tune one-tap stations.
             val settings = songRadio.tuning.first()
+            val genre = card.kind == SuggestionKind.GENRE
             val config =
                 StationConfig(
-                    kind = StationKind.SIMILAR_ARTIST,
+                    kind = if (genre) StationKind.TAG else StationKind.SIMILAR_ARTIST,
                     newShare = if (card.kind == SuggestionKind.REDISCOVER) REDISCOVER_NEW_SHARE else settings.newShare,
                     popularityAlpha = settings.popularityAlpha,
                     temperature = settings.temperature,
-                    seedArtist = card.artist,
+                    seedArtist = card.name.takeUnless { genre },
+                    seedTag = card.name.takeIf { genre },
                 )
             queue.launch(config, mediaPlayerHandler) { result ->
                 _state.update { it.copy(starting = null) }
@@ -178,7 +185,8 @@ class LastfmRadioShelfViewModel(
         _state.update { it.copy(refreshing = true) }
         try {
             // On failure the old picks stay up; the next visit tries again.
-            val suggestions = queue.suggestions(avoid = previous?.suggestions?.artists.orEmpty()) ?: return
+            val last = previous?.suggestions
+            val suggestions = queue.suggestions(avoid = last?.artists.orEmpty(), avoidGenre = last?.genre) ?: return
             val photos = buildMap { for (artist in suggestions.artists) photoOf(artist)?.let { put(artist, it) } }
             val panel = StoredPanel(user, now(), suggestions, photos)
             dataStoreManager.putString(PANEL_KEY, json.encodeToString(StoredPanel.serializer(), panel))
@@ -206,6 +214,8 @@ class LastfmRadioShelfViewModel(
                 s.recent?.let { SuggestionCard(SuggestionKind.RECENT, it, panel.photos[it]) },
                 s.rediscover?.let { SuggestionCard(SuggestionKind.REDISCOVER, it, panel.photos[it]) },
                 s.random?.let { SuggestionCard(SuggestionKind.RANDOM, it, panel.photos[it]) },
+                // A genre has no picture; the card shows its icon.
+                s.genre?.let { SuggestionCard(SuggestionKind.GENRE, it, photoUrl = null) },
             )
         _state.update { it.copy(cards = cards) }
     }
@@ -297,7 +307,7 @@ private fun SuggestionCardView(
         }
         Spacer(Modifier.height(6.dp))
         Text(stringResource(card.kind.label()), style = typo().labelMedium, color = MaterialTheme.colorScheme.primary)
-        Text(card.artist, style = typo().titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(card.name, style = typo().titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             stringResource(card.kind.reason()),
             style = typo().bodySmall,
@@ -315,6 +325,7 @@ private fun SuggestionKind.label(): StringResource =
         SuggestionKind.RECENT -> Res.string.lfm_home_recent
         SuggestionKind.REDISCOVER -> Res.string.lfm_home_rediscover
         SuggestionKind.RANDOM -> Res.string.lfm_home_random
+        SuggestionKind.GENRE -> Res.string.lfm_home_genre
     }
 
 private fun SuggestionKind.reason(): StringResource =
@@ -322,6 +333,7 @@ private fun SuggestionKind.reason(): StringResource =
         SuggestionKind.RECENT -> Res.string.lfm_home_recent_reason
         SuggestionKind.REDISCOVER -> Res.string.lfm_home_rediscover_reason
         SuggestionKind.RANDOM -> Res.string.lfm_home_random_reason
+        SuggestionKind.GENRE -> Res.string.lfm_home_genre_reason
     }
 
 private fun SuggestionKind.icon(): ImageVector =
@@ -329,4 +341,5 @@ private fun SuggestionKind.icon(): ImageVector =
         SuggestionKind.RECENT -> SimpIcons.AutoGraph
         SuggestionKind.REDISCOVER -> SimpIcons.History
         SuggestionKind.RANDOM -> SimpIcons.Shuffle
+        SuggestionKind.GENRE -> SimpIcons.GraphicEq
     }
