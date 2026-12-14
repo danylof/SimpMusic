@@ -126,6 +126,7 @@ import com.maxrave.simpmusic.expect.ui.HorizontalScrollBar
 import com.maxrave.simpmusic.expect.ui.VerticalScrollBar
 import com.maxrave.simpmusic.expect.ui.layerBackdrop
 import com.maxrave.simpmusic.expect.ui.rememberBackdrop
+import com.maxrave.simpmusic.lastfmradio.LastfmRadioShelf // LFM-RADIO
 import com.maxrave.simpmusic.extension.angledGradientBackground
 import com.maxrave.simpmusic.extension.artworkScrimBrush
 import com.maxrave.simpmusic.extension.getScreenSizeInfo
@@ -924,6 +925,7 @@ fun HomeScreen(
                                             data = item,
                                         )
                                     }
+                                    if (index == 0) LastfmRadioShelf() // LFM-RADIO: our panel under the first shelf
                                 }
                             }
                         }

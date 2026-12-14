@@ -234,6 +234,22 @@ MVP (phase 4):
 
 Later: a "why this track" line in the queue ("Similar to Boards of Canada · 0.82").
 
+### 5.1 Home panel: "Last.fm Radio for you"
+
+A row under Home's first shelf (one `LFM-RADIO` line in `HomeScreen.kt`) with three cards. Each card starts a Similar-to station seeded with one of the user's artists:
+
+| Card | Artist (from the user's charts, `suggestArtists`) | Station |
+|---|---|---|
+| **Recent** | top 10 of the 7-day chart, ∝ plays | song radio's settings |
+| **Rediscover** | ≥ 20 all-time plays and absent from the 3-month and 7-day charts, ∝ plays | song radio's α and τ, `d` = 0.3 (mostly familiar) |
+| **Random** | uniform over the all-time top 500 | song radio's settings |
+
+- The three are distinct, and a re-roll passes over the previous panel's artists while others remain.
+- Charts: `user.getTopArtists` for 7day, 3month and overall, 1000 each (one page), through the shared client (rate limiter and cache). If any chart fails the old picks stay up: partial charts could offer last week's artist as "not played lately".
+- Picks are saved with a timestamp (`lfm_radio_home`) and re-rolled when Home shows them more than 12 hours old, or by the refresh button. No background job.
+- Artist photos come from YouTube Music's artist search, only when a result's name matches the artist's; otherwise the card shows an icon.
+- Hidden without a key or a Last.fm login.
+
 ---
 
 ## 6. Testing and evaluation
@@ -352,6 +368,7 @@ This is not part of the radio, but it ships in the same fork. Every song that up
 | 2026-12-12 | 8.6 | Recognised playlist: code and 8 jvmTests; the Android debug build compiles. **Open:** on-device check. |
 | 2026-12-12 | 8.4 | Code complete; needs the key and a device check. Built:<br>• A "Last.fm Radio" card under Replay Mix opens the picker: station chips, Similar-to artist field, the three sliders (saved per station) and Defaults.<br>• Restore after restart and skip/love feedback live in `LastfmRadioQueue` (no new handler hooks).<br>• Similar-to stations are named after their artist in the queue header.<br>• The fallback notice shows under the queue name.<br>**Open:** §6.4 on device. |
 | 2026-12-14 | 8.4 | First live run (key in, desktop). 8.1's live fetch passed; Discovery preview balance in range (80 % new, evenness 0.98, 0 spacing violations).<br>• **Fix (engine):** every batch after the first waited for the whole background expansion (minutes cold), because the cold-start check took the lock the expansion holds. The cold start now has its own lock (regression test added). Discovery and Similar-to also fetch listener counts for the nearest ~40 neighbours before the second hop (`earlyStatsArtists`).<br>• **Fix (queue):** upstream pages only on a track change and only for queues over 3, so a 1-track first batch left Next with nowhere to go. `LastfmRadioQueue` now keeps `tracksAhead` = 10 queued itself, and resumes playback if the queue ran dry before a batch landed.<br>• **Song radio** (§2, §5): song-menu item plus Settings defaults (d 0.7, α 0.4, τ 1.5).<br>**Open:** 8.2 sign-off for Library and Mix; §6.4 on device. |
+| 2026-12-14 | 8.4 | Home panel (§5.1): Recent, Rediscover and Random cards from the user's charts, re-rolled every 12 hours. `suggestArtists` with 5 property tests (86 jvmTests). **Open:** look on desktop and tablet. |
 
 ## 11. Open questions
 

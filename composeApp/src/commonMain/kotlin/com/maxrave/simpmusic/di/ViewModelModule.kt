@@ -5,6 +5,7 @@ import com.maxrave.simpmusic.BuildKonfig // LFM-RADIO
 import org.simpmusic.lastfmradio.api.LastfmReadConfig // LFM-RADIO
 import com.maxrave.simpmusic.lastfmradio.LastfmRadioViewModel // LFM-RADIO
 import com.maxrave.simpmusic.lastfmradio.LastfmSongRadio // LFM-RADIO
+import com.maxrave.simpmusic.lastfmradio.LastfmRadioShelfViewModel // LFM-RADIO
 import com.maxrave.simpmusic.viewModel.AlbumViewModel
 import com.maxrave.simpmusic.utils.VersionManager
 import com.maxrave.simpmusic.viewModel.AnalyticsViewModel
@@ -263,5 +264,7 @@ val viewModelModule =
         viewModel { LastfmRadioViewModel(dataStoreManager = get(), queue = get(), mediaPlayerHandler = get()) } // LFM-RADIO
         // LFM-RADIO: song radio from a song's menu, and its defaults in Settings.
         single { LastfmSongRadio(dataStoreManager = get(), songRepository = get(), queue = get(), mediaPlayerHandler = get()) }
+        // LFM-RADIO: the Home panel of suggested stations.
+        viewModel { LastfmRadioShelfViewModel(dataStoreManager = get(), queue = get(), searchRepository = get(), songRadio = get(), mediaPlayerHandler = get()) }
 
     }
