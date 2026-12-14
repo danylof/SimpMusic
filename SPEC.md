@@ -36,6 +36,7 @@ These mirror the old Last.fm station types. Every station uses the same engine; 
 | **Mix** | loved tracks + top artists | ~0.3 | familiar core with close neighbours |
 | **Discovery** | my top artists, 2-hop graph | ~0.8 | artists I've never scrobbled, reached through my neighbourhood |
 | **Similar to *artist*** | one artist (+ its neighbours) | user slider | old "Similar Artists Radio"; my profile only filters out recently played tracks |
+| **Song radio** | a song (played first) + its first credited artist and neighbours | 0.7 (Settings) | Similar-to with its own defaults (α 0.4, τ 1.5) for discovery; started from a song's menu, tuned once in Settings → Last.fm |
 | **Tag** | `tag.getTopArtists` | user slider | optional, phase 4 |
 
 ---
@@ -226,6 +227,7 @@ MVP (phase 4):
   - **Popular ↔ Niche** (`α`)
   - **Focused ↔ Varied** (`τ`)
   Settings persist per station in DataStore.
+- A **"Start Last.fm radio"** item in the song menu, under upstream's "Start radio": one tap, no picker. Its three sliders live in Settings → Last.fm → "Last.fm song radio".
 - Now-playing / queue header shows the station name. The existing `isRadioQueue` UI ("Radio mix") already lights up because the id starts with `RD`.
 - Strings go in `composeApp/src/commonMain/composeResources/values/lfm_radio_strings.xml` (English only). This is a file of our own rather than upstream's `strings.xml`, so upstream merges never conflict on it. Compose merges every file in `values/`. Don't edit other locales; upstream translates through Crowdin.
 - Icons: follow upstream's Material Symbols procedure in `docs/upstream-guide.md` §"Add a New Icon".
@@ -349,6 +351,7 @@ This is not part of the radio, but it ships in the same fork. Every song that up
 | 2026-12-12 | 8.3 | Code complete, not yet verified live. Built so far:<br>• Matcher (§3.3 rules and 30-day cache in `:lastfmRadio`).<br>• `LastfmRadioQueue` in `core/data`, called from one `loadMore` branch in each handler; it prefetches the next batch and falls back once to YouTube related tracks after 2 empty batches.<br>• `reportedPlaylistId` exclusion and queue id `RDSIMPLASTFM_<KIND>`.<br>• A temporary `lfm:<station>` search command, removed again in 8.4.<br>**Open:** the "hour of Discovery" check waits for the key. The fallback notice reaches the queue UI in 8.4 (it's exposed as `LastfmRadioQueue.notice`). |
 | 2026-12-12 | 8.6 | Recognised playlist: code and 8 jvmTests; the Android debug build compiles. **Open:** on-device check. |
 | 2026-12-12 | 8.4 | Code complete; needs the key and a device check. Built:<br>• A "Last.fm Radio" card under Replay Mix opens the picker: station chips, Similar-to artist field, the three sliders (saved per station) and Defaults.<br>• Restore after restart and skip/love feedback live in `LastfmRadioQueue` (no new handler hooks).<br>• Similar-to stations are named after their artist in the queue header.<br>• The fallback notice shows under the queue name.<br>**Open:** §6.4 on device. |
+| 2026-12-14 | 8.4 | First live run (key in, desktop). 8.1's live fetch passed; Discovery preview balance in range (80 % new, evenness 0.98, 0 spacing violations).<br>• **Fix (engine):** every batch after the first waited for the whole background expansion (minutes cold), because the cold-start check took the lock the expansion holds. The cold start now has its own lock (regression test added). Discovery and Similar-to also fetch listener counts for the nearest ~40 neighbours before the second hop (`earlyStatsArtists`).<br>• **Fix (queue):** upstream pages only on a track change and only for queues over 3, so a 1-track first batch left Next with nowhere to go. `LastfmRadioQueue` now keeps `tracksAhead` = 10 queued itself, and resumes playback if the queue ran dry before a batch landed.<br>• **Song radio** (§2, §5): song-menu item plus Settings defaults (d 0.7, α 0.4, τ 1.5).<br>**Open:** 8.2 sign-off for Library and Mix; §6.4 on device. |
 
 ## 11. Open questions
 
