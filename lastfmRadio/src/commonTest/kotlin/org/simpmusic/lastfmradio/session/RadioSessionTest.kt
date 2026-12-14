@@ -158,6 +158,18 @@ class RadioSessionTest {
         }
 
     @Test
+    fun laterBatchesDoNotWaitForTheWholeExpansion() =
+        runTest {
+            // The first live run's bug: every batch after the first waited for the full expansion
+            // (minutes against the real API), so a song radio ran dry after one pick.
+            val lib = SyntheticLibrary(callDelay = 250.milliseconds)
+            val session = session(similarTo(lib), lib)
+            assertTrue(session.nextPicks(1).isNotEmpty())
+            assertTrue(session.nextPicks().isNotEmpty(), "second batch came back empty")
+            assertTrue(!session.isExpanded, "second batch waited for the whole expansion (${testScheduler.currentTime} ms)")
+        }
+
+    @Test
     fun rejectedMatchesAreRedrawnAndNeverQueued() =
         runTest {
             val lib = SyntheticLibrary()

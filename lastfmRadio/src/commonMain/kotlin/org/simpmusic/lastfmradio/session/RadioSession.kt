@@ -2,6 +2,7 @@ package org.simpmusic.lastfmradio.session
 
 import com.maxrave.logger.Logger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -92,9 +93,16 @@ class RadioSession(
 
     // ---- Expansion side: touched only while holding expandMutex. ----
     private val expandMutex = Mutex()
-    private var started = false
     private var expansionJob: Job? = null
     private var rounds = 0
+
+    /**
+     * The one-time cold start, guarded by its own lock rather than [expandMutex]. The background
+     * expansion holds [expandMutex] for its whole run (minutes on a cold cache), and a draw must wait
+     * for the cold start only, never for that.
+     */
+    private val startMutex = Mutex()
+    private val coldStarted = CompletableDeferred<Unit>()
     private val charts = mutableMapOf<LastfmPeriod, List<ArtistPlays>>()
     private var loved: List<TrackRef> = emptyList()
     private var profile = TasteProfile.EMPTY
@@ -316,10 +324,12 @@ class RadioSession(
      * full expansion continues in the background.
      */
     private suspend fun ensureStarted() {
-        expandMutex.withLock {
-            if (started) return
-            started = true
-            coldStart()
+        // Every draw after the first returns here. (They used to take expandMutex instead, which made
+        // each batch after the first wait for the whole expansion.)
+        if (coldStarted.isCompleted) return
+        startMutex.withLock {
+            if (coldStarted.isCompleted) return
+            expandMutex.withLock { coldStart() }
             expansionJob =
                 scope.launch {
                     expandMutex.withLock {
@@ -334,6 +344,8 @@ class RadioSession(
                         }
                     }
                 }
+            // Completed last, so whoever sees it completed also sees expansionJob (prepare() joins it).
+            coldStarted.complete(Unit)
         }
     }
 
@@ -406,6 +418,8 @@ class RadioSession(
             }
         fetchSimilar(sources, firstHop)
         if (station.kind == StationKind.DISCOVERY || station.kind == StationKind.SIMILAR_ARTIST) {
+            // The nearest neighbours become drawable before the slower second ring is fetched.
+            fetchStats(budget = tuning.earlyStatsArtists)
             val expanded = firstHop.keys + secondHop.keys
             fetchSimilar(secondHopSources(currentScores(), firstHop, expanded, tuning.secondHopSeeds), secondHop)
         }
@@ -421,8 +435,8 @@ class RadioSession(
     }
 
     /** Listener counts and the user's plays: the pre-cut pool first, then the artists behind L_ref. */
-    private suspend fun fetchStats() {
-        val wanted = (precutKeys(currentScores()) + referenceKeys()).distinct().filter { it !in statsRequested }
+    private suspend fun fetchStats(budget: Int = precutBudget()) {
+        val wanted = (precutKeys(currentScores(), budget) + referenceKeys()).distinct().filter { it !in statsRequested }
         fetchInChunks(wanted, { source.artistStats(nameOf(it)) }) { key, info ->
             statsRequested += key
             if (info != null) stats[key] = info
@@ -463,8 +477,13 @@ class RadioSession(
     private fun currentScores() =
         candidateScores(seedWeights, firstHop, secondHop, tuning.similarityExponent, tuning.secondHopDamping)
 
-    private fun precutKeys(scores: Map<ArtistKey, Double>) =
-        precut(scores, profile.plays, tuning.knownMinPlays, tuning.popularityPrecut * (rounds + 1), station.newShare)
+    private fun precutKeys(
+        scores: Map<ArtistKey, Double>,
+        budget: Int = precutBudget(),
+    ) = precut(scores, profile.plays, tuning.knownMinPlays, budget, station.newShare)
+
+    /** The pre-cut grows with each refill round (§4.6). */
+    private fun precutBudget() = tuning.popularityPrecut * (rounds + 1)
 
     private fun referenceKeys() =
         profile.weights.keys
