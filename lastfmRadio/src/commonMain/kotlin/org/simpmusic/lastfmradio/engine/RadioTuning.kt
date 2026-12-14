@@ -34,6 +34,11 @@ data class RadioTuning(
     // §4.3 Popularity penalty
     /** Candidates kept (best s(c) first) before listener counts are fetched. */
     val popularityPrecut: Int = 300,
+    /**
+     * Discovery and Similar-to: candidates given listener counts right after the first hop, before the
+     * second, so a cold station has drawable artists within seconds rather than after every hop.
+     */
+    val earlyStatsArtists: Int = 40,
     /** L_ref is the median listeners of this many of the user's heaviest artists. */
     val referenceArtistCount: Int = 50,
     /** Floor on listeners / L_ref, which caps the boost an obscure artist can get at (1/floor)^α. */
@@ -85,6 +90,11 @@ data class RadioTuning(
     // Queue (§3.4)
     /** Consecutive failed batches before the queue falls back once to YouTube's related tracks. */
     val failedBatchesBeforeFallback: Int = 2,
+    /**
+     * Tracks kept queued after the current one: a visible upcoming list, and Next always has somewhere
+     * to go. The cost: a quick skip only shapes picks after these, since they are already chosen.
+     */
+    val tracksAhead: Int = 10,
     /** Picks saved for a restart (§3.4): enough to keep spacing and avoid repeats for ~20 hours. */
     val savedHistoryLimit: Int = 300,
     /** A track left this close to its end finished rather than being skipped. */
