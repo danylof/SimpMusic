@@ -120,21 +120,9 @@ class LastfmSongRadio(
                     seedArtist = seed,
                 )
             queue.launchFromSong(config, lead, mediaPlayerHandler) { result ->
-                val problem =
-                    when (result) {
-                        StartResult.Started -> null
-                        StartResult.NoApiKey -> Res.string.lfm_radio_no_key
-                        StartResult.NotLoggedIn -> Res.string.lfm_radio_not_logged_in
-                        StartResult.NothingPlayable -> Res.string.lfm_radio_nothing_playable
-                    }
-                if (problem != null) scope.launch { toast(problem) }
+                result.problem()?.let { scope.launch { toast(it) } }
             }
         }
-    }
-
-    private suspend fun toast(message: StringResource) {
-        val text = getString(message)
-        withContext(Dispatchers.Main) { showToast(message = text, duration = ToastDuration.Short, gravity = ToastGravity.Bottom) }
     }
 
     private companion object {
@@ -144,6 +132,21 @@ class LastfmSongRadio(
         fun decode(text: String?): StationTuning? =
             text?.let { runCatching { json.decodeFromString(StationTuning.serializer(), it) }.getOrNull() }?.takeIf { it.isValid }
     }
+}
+
+/** What to tell the user when a one-tap start (song menu, Home panel) didn't start; null when it did. */
+internal fun StartResult.problem(): StringResource? =
+    when (this) {
+        StartResult.Started -> null
+        StartResult.NoApiKey -> Res.string.lfm_radio_no_key
+        StartResult.NotLoggedIn -> Res.string.lfm_radio_not_logged_in
+        StartResult.NothingPlayable -> Res.string.lfm_radio_nothing_playable
+    }
+
+/** A short toast from any thread; one-tap starts have no sheet of their own to show a message in. */
+internal suspend fun toast(message: StringResource) {
+    val text = getString(message)
+    withContext(Dispatchers.Main) { showToast(message = text, duration = ToastDuration.Short, gravity = ToastGravity.Bottom) }
 }
 
 /** The song menu's "Start Last.fm radio" item, under upstream's Start radio. Hidden without a key. */

@@ -37,4 +37,13 @@
     <string name="lfm_song_radio_setting_subtitle">How Last.fm radio started from a song plays</string>
     <string name="lfm_song_radio_hint">Plays the song, then artists Last.fm links to it. Applies the next time you start one.</string>
     <string name="lfm_song_radio_no_artist">This song has no artist to start Last.fm radio from</string>
+    <string name="lfm_home_title">Last.fm Radio for you</string>
+    <string name="lfm_home_subtitle">Stations from your Last.fm listening</string>
+    <string name="lfm_home_refresh">New picks</string>
+    <string name="lfm_home_recent">Recent</string>
+    <string name="lfm_home_recent_reason">Around what you play now</string>
+    <string name="lfm_home_rediscover">Rediscover</string>
+    <string name="lfm_home_rediscover_reason">Not played in 3 months</string>
+    <string name="lfm_home_random">Random</string>
+    <string name="lfm_home_random_reason">From your library</string>
 </resources>

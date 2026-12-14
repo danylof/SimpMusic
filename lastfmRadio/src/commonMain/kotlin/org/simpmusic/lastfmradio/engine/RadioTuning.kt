@@ -99,6 +99,17 @@ data class RadioTuning(
     val savedHistoryLimit: Int = 300,
     /** A track left this close to its end finished rather than being skipped. */
     val endSlackSeconds: Int = 3,
+    // Home panel (§5.1)
+    /** Artists fetched per chart for the panel: 1000 is one page, enough to tell "not in 3 months". */
+    val suggestChartLimit: Int = 1000,
+    /** Recent: drawn ∝ plays from this many of the 7-day chart's top artists. */
+    val suggestRecentPool: Int = 10,
+    /** Rediscover: all-time plays an artist needs to count as one the user played a lot. */
+    val suggestRediscoverMinPlays: Long = 20,
+    /** Random: drawn uniformly from this many of the all-time top artists. */
+    val suggestRandomPool: Int = 500,
+    /** The panel's picks are re-rolled when they are older than this. */
+    val suggestRefreshHours: Int = 12,
 )
 
 enum class StationKind {
