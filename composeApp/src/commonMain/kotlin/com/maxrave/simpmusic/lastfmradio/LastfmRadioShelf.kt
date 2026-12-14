@@ -48,6 +48,9 @@ import com.maxrave.simpmusic.ui.icon.Refresh
 import com.maxrave.simpmusic.ui.icon.Shuffle
 import com.maxrave.simpmusic.ui.icon.SimpIcons
 import com.maxrave.simpmusic.ui.theme.typo
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -100,13 +103,16 @@ data class SuggestionCard(
     /** The seed artist, or for [SuggestionKind.GENRE] the tag. */
     val name: String,
     val photoUrl: String?,
-)
+) {
+    /** Unique on the panel: no artist or genre appears twice under one kind. */
+    val id: String get() = "${kind.name}:$name"
+}
 
 data class LastfmRadioShelfState(
     val cards: List<SuggestionCard> = emptyList(),
     val refreshing: Boolean = false,
-    /** The card whose station is starting, which shows a spinner until the first batch plays. */
-    val starting: SuggestionKind? = null,
+    /** [SuggestionCard.id] of the card whose station is starting; it shows a spinner until the first batch plays. */
+    val starting: String? = null,
 )
 
 /**
@@ -156,7 +162,7 @@ class LastfmRadioShelfViewModel(
 
     fun play(card: SuggestionCard) {
         if (_state.value.starting != null) return
-        _state.update { it.copy(starting = card.kind) }
+        _state.update { it.copy(starting = card.id) }
         viewModelScope.launch {
             // Song radio's settings from Settings, so there is one place to tune one-tap stations.
             val settings = songRadio.tuning.first()
@@ -186,8 +192,12 @@ class LastfmRadioShelfViewModel(
         try {
             // On failure the old picks stay up; the next visit tries again.
             val last = previous?.suggestions
-            val suggestions = queue.suggestions(avoid = last?.artists.orEmpty(), avoidGenre = last?.genre) ?: return
-            val photos = buildMap { for (artist in suggestions.artists) photoOf(artist)?.let { put(artist, it) } }
+            val suggestions = queue.suggestions(avoid = last?.artists.orEmpty(), avoidGenres = last?.genres.orEmpty()) ?: return
+            // Nine artist searches: side by side, so a refresh takes about as long as one.
+            val photos =
+                coroutineScope {
+                    suggestions.artists.map { artist -> async { photoOf(artist)?.let { artist to it } } }.awaitAll()
+                }.filterNotNull().toMap()
             val panel = StoredPanel(user, now(), suggestions, photos)
             dataStoreManager.putString(PANEL_KEY, json.encodeToString(StoredPanel.serializer(), panel))
             show(panel)
@@ -209,14 +219,13 @@ class LastfmRadioShelfViewModel(
 
     private fun show(panel: StoredPanel) {
         val s = panel.suggestions
+        // Grouped by kind, so the labels read as sections along the row.
         val cards =
-            listOfNotNull(
-                s.recent?.let { SuggestionCard(SuggestionKind.RECENT, it, panel.photos[it]) },
-                s.rediscover?.let { SuggestionCard(SuggestionKind.REDISCOVER, it, panel.photos[it]) },
-                s.random?.let { SuggestionCard(SuggestionKind.RANDOM, it, panel.photos[it]) },
+            s.recent.map { SuggestionCard(SuggestionKind.RECENT, it, panel.photos[it]) } +
+                s.rediscover.map { SuggestionCard(SuggestionKind.REDISCOVER, it, panel.photos[it]) } +
+                s.random.map { SuggestionCard(SuggestionKind.RANDOM, it, panel.photos[it]) } +
                 // A genre has no picture; the card shows its icon.
-                s.genre?.let { SuggestionCard(SuggestionKind.GENRE, it, photoUrl = null) },
-            )
+                s.genres.map { SuggestionCard(SuggestionKind.GENRE, it, photoUrl = null) }
         _state.update { it.copy(cards = cards) }
     }
 
@@ -270,8 +279,8 @@ fun LastfmRadioShelf(viewModel: LastfmRadioShelfViewModel = koinViewModel()) {
         }
         Spacer(Modifier.height(8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(state.cards, key = { it.kind }) { card ->
-                SuggestionCardView(card, starting = state.starting == card.kind) { viewModel.play(card) }
+            items(state.cards, key = { it.id }) { card ->
+                SuggestionCardView(card, starting = state.starting == card.id) { viewModel.play(card) }
             }
         }
     }

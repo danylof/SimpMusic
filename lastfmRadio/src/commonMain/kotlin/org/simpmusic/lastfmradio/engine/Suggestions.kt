@@ -3,31 +3,35 @@ package org.simpmusic.lastfmradio.engine
 import kotlinx.serialization.Serializable
 import kotlin.random.Random
 
-/** The Home panel's three artists (SPEC §5.1). Null where the charts have no fitting artist. */
+/**
+ * The Home panel's picks (SPEC §5.1), up to [RadioTuning.suggestPerKind] of each kind. A list is
+ * shorter, or empty, where the charts have too few fitting artists.
+ */
 @Serializable
 data class RadioSuggestions(
-    /** One of the user's top artists of the last 7 days. */
-    val recent: String? = null,
+    /** Among the user's top artists of the last 7 days. */
+    val recent: List<String> = emptyList(),
     /** Played a lot overall, but not once in the last 3 months. */
-    val rediscover: String? = null,
+    val rediscover: List<String> = emptyList(),
     /** Any of the user's all-time top artists. */
-    val random: String? = null,
-    /** One of the user's top genres, for a Tag station (not an artist, so not in [artists]). */
-    val genre: String? = null,
+    val random: List<String> = emptyList(),
+    /** Among the user's top genres, for Tag stations (not artists, so not in [artists]). */
+    val genres: List<String> = emptyList(),
 ) {
-    val artists: List<String> get() = listOfNotNull(recent, rediscover, random)
+    val artists: List<String> get() = recent + rediscover + random
 }
 
 /**
- * Picks the Home panel's artists from three of the user's charts.
+ * Picks the Home panel's artists from three of the user's charts, [RadioTuning.suggestPerKind] of each
+ * kind, drawn without replacement:
  *
  * - **Recent:** from the top [RadioTuning.suggestRecentPool] of [week], ∝ plays.
- * - **Rediscover:** an artist in [overall] with at least [RadioTuning.suggestRediscoverMinPlays] plays
- *   who appears in neither [quarter] nor [week], ∝ plays, so long-time favourites come up first.
+ * - **Rediscover:** artists in [overall] with at least [RadioTuning.suggestRediscoverMinPlays] plays
+ *   who appear in neither [quarter] nor [week], ∝ plays, so long-time favourites come up first.
  * - **Random:** uniform over the top [RadioTuning.suggestRandomPool] of [overall].
  *
- * The three are distinct. Artists in [avoid] (the previous panel) are passed over while any other
- * candidate remains, so a refresh shows something new.
+ * No artist appears twice on the panel. Artists in [avoid] (the previous panel) are passed over
+ * while any other candidate remains, so a refresh shows something new.
  */
 fun Random.suggestArtists(
     week: List<ArtistPlays>,
@@ -49,13 +53,16 @@ fun Random.suggestArtists(
         return chosen.name
     }
 
-    val recent = pick(week.take(tuning.suggestRecentPool)) { it.plays.toDouble() }
+    fun pickSome(
+        candidates: List<ArtistPlays>,
+        weight: (ArtistPlays) -> Double,
+    ): List<String> = List(tuning.suggestPerKind) { pick(candidates, weight) }.filterNotNull()
+
+    val recent = pickSome(week.take(tuning.suggestRecentPool)) { it.plays.toDouble() }
     // The week too: a chart page can cut off the quarter's long tail, but never this week's artists.
     val playedLately = (quarter + week).mapTo(HashSet()) { ArtistKey.of(it.name) }
-    val rediscover =
-        pick(overall.filter { it.plays >= tuning.suggestRediscoverMinPlays && ArtistKey.of(it.name) !in playedLately }) {
-            it.plays.toDouble()
-        }
-    val random = pick(overall.take(tuning.suggestRandomPool)) { 1.0 }
+    val forgotten = overall.filter { it.plays >= tuning.suggestRediscoverMinPlays && ArtistKey.of(it.name) !in playedLately }
+    val rediscover = pickSome(forgotten) { it.plays.toDouble() }
+    val random = pickSome(overall.take(tuning.suggestRandomPool)) { 1.0 }
     return RadioSuggestions(recent, rediscover, random)
 }

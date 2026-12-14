@@ -100,6 +100,8 @@ data class RadioTuning(
     /** A track left this close to its end finished rather than being skipped. */
     val endSlackSeconds: Int = 3,
     // Home panel (§5.1)
+    /** Cards per kind on the panel: this many Recent, Rediscover, Random and Genre stations each. */
+    val suggestPerKind: Int = 3,
     /** Artists fetched per chart for the panel: 1000 is one page, enough to tell "not in 3 months". */
     val suggestChartLimit: Int = 1000,
     /** Recent: drawn ∝ plays from this many of the 7-day chart's top artists. */

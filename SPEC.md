@@ -239,19 +239,19 @@ Later: a "why this track" line in the queue ("Similar to Boards of Canada · 0.8
 
 ### 5.1 Home panel: "Last.fm Radio for you"
 
-A row under Home's first shelf (one `LFM-RADIO` line in `HomeScreen.kt`) with four cards. Three start a Similar-to station seeded with one of the user's artists; the fourth starts a Tag station:
+A row under Home's first shelf (one `LFM-RADIO` line in `HomeScreen.kt`) with three cards of each of four kinds (`suggestPerKind` = 3), grouped by kind. Recent, Rediscover and Random start a Similar-to station seeded with one of the user's artists; Genre starts a Tag station:
 
-| Card | Seed (from the user's charts, `suggestArtists` / `suggestGenre`) | Station |
+| Card | Seed (from the user's charts, `suggestArtists` / `suggestGenres`), drawn without replacement | Station |
 |---|---|---|
 | **Recent** | top 10 of the 7-day chart, ∝ plays | song radio's settings |
 | **Rediscover** | ≥ 20 all-time plays and absent from the 3-month and 7-day charts, ∝ plays | song radio's α and τ, `d` = 0.3 (mostly familiar) |
 | **Random** | uniform over the all-time top 500 | song radio's settings |
 | **Genre** | uniform over the user's top 12 genres (§2) | Tag, song radio's settings |
 
-- The three artists are distinct, and a re-roll passes over the previous panel's artists and genre while others remain. If the genres can't be worked out, the panel shows the three artist cards only.
+- No artist appears twice on the panel, and a re-roll passes over the previous panel's artists and genres while others remain. A kind whose chart has too few fitting artists shows fewer cards. If the genres can't be worked out, the panel shows the artist cards only.
 - Charts: `user.getTopArtists` for 7day, 3month and overall, 1000 each (one page), through the shared client (rate limiter and cache). If any chart fails the old picks stay up: partial charts could offer last week's artist as "not played lately".
 - Picks are saved with a timestamp (`lfm_radio_home`) and re-rolled when Home shows them more than 12 hours old, or by the refresh button. No background job.
-- Artist photos come from YouTube Music's artist search, only when a result's name matches the artist's; otherwise the card shows an icon.
+- Artist photos come from YouTube Music's artist search (the nine run in parallel), only when a result's name matches the artist's; otherwise the card shows an icon.
 - Hidden without a key or a Last.fm login.
 
 ---
@@ -374,6 +374,7 @@ This is not part of the radio, but it ships in the same fork. Every song that up
 | 2026-12-14 | 8.4 | First live run (key in, desktop). 8.1's live fetch passed; Discovery preview balance in range (80 % new, evenness 0.98, 0 spacing violations).<br>• **Fix (engine):** every batch after the first waited for the whole background expansion (minutes cold), because the cold-start check took the lock the expansion holds. The cold start now has its own lock (regression test added). Discovery and Similar-to also fetch listener counts for the nearest ~40 neighbours before the second hop (`earlyStatsArtists`).<br>• **Fix (queue):** upstream pages only on a track change and only for queues over 3, so a 1-track first batch left Next with nowhere to go. `LastfmRadioQueue` now keeps `tracksAhead` = 10 queued itself, and resumes playback if the queue ran dry before a batch landed.<br>• **Song radio** (§2, §5): song-menu item plus Settings defaults (d 0.7, α 0.4, τ 1.5).<br>**Open:** 8.2 sign-off for Library and Mix; §6.4 on device. |
 | 2026-12-14 | 8.4 | Home panel (§5.1): Recent, Rediscover and Random cards from the user's charts, re-rolled every 12 hours. `suggestArtists` with 5 property tests (86 jvmTests). **Open:** look on desktop and tablet. |
 | 2026-12-14 | 8.4 | Tag station (§2):<br>• `tag.getTopArtists` seeds, no graph expansion; `artist.getTopTags` gives the user's genres.<br>• Picker Tag chip with genre chips; Home Genre card; `previewStation --station tag --tag <t>` also prints the genres.<br>• 98 jvmTests, incl. stays-on-tag, new share at d = 0.3/0.7, α monotone, unknown tag ends empty, quick start.<br>• Live preview ("shoegaze", d 0.5): 53 % new, evenness 1.00, 0 spacing violations; cold expansion 76 s, first track within seconds.<br>**Open:** look in the app. |
+| 2026-12-14 | 8.4 | Home panel: three cards per kind (12 in all), grouped by kind; photo searches run in parallel. Panels saved in the old one-per-kind format fail to decode and are re-rolled on the next Home visit. 99 jvmTests. |
 
 ## 11. Open questions
 
