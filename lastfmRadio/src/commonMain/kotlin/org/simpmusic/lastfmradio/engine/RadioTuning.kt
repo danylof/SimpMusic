@@ -39,6 +39,11 @@ data class RadioTuning(
      * second, so a cold station has drawable artists within seconds rather than after every hop.
      */
     val earlyStatsArtists: Int = 40,
+    /**
+     * Discovery: seeds expanded before the first track (with listener counts for the best
+     * [fetchChunk] candidates), so the opener is new with probability d like any other slot (§4.8).
+     */
+    val coldStartSeeds: Int = 4,
     /** L_ref is the median listeners of this many of the user's heaviest artists. */
     val referenceArtistCount: Int = 50,
     /** Floor on listeners / L_ref, which caps the boost an obscure artist can get at (1/floor)^α. */
@@ -46,6 +51,16 @@ data class RadioTuning(
     // §4.4 Known vs new
     /** An artist with at least this many of the user's scrobbles is "known" (SPEC §11 Q1). */
     val knownMinPlays: Long = 1,
+    /**
+     * The user's library, read only to tell played artists from new ones: the all-time chart at this
+     * page size (the cold start reads page 1, which the Home panel reads too), the rest of it at the
+     * start of the expansion. The profile still takes [topArtistsPerPeriod]. Without it the pre-cut
+     * spends its new-artist budget on artists the user played once or twice, which getInfo then
+     * marks known: a long library can have thousands of those.
+     */
+    val libraryChartLimit: Int = 1000,
+    /** Pages read at most, so 10 000 artists; the rest are told apart by getInfo as before. */
+    val libraryChartPages: Int = 10,
     // §4.5 Track choice
     val tracksPerArtist: Int = 50,
     /** β: Zipf flattening over an artist's top tracks; below 1, deep cuts get real airtime. */

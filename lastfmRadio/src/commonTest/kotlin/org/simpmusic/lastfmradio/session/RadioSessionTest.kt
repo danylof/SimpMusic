@@ -80,12 +80,15 @@ class RadioSessionTest {
     @Test
     fun discoveryIsMostlyNewArtists() =
         runTest {
-            val lib = SyntheticLibrary()
-            val picks = session(discovery, lib).draw(300)
-            val newShare = picks.count { it.familiarity == Familiarity.NEW } / picks.size.toDouble()
-            assertTrue(newShare >= 0.70, "new share $newShare < 0.70")
-            val mislabelled = picks.filter { it.familiarity == Familiarity.NEW && lib.isKnown(it.artistKey) }
-            assertTrue(mislabelled.isEmpty(), "artists the user has played were labelled new: $mislabelled")
+            // One library page leaves some played artists to artist.getInfo, which must still catch them.
+            for (tuning in listOf(RadioTuning(), RadioTuning(libraryChartPages = 1))) {
+                val lib = SyntheticLibrary()
+                val picks = session(discovery, lib, tuning = tuning).draw(300)
+                val newShare = picks.count { it.familiarity == Familiarity.NEW } / picks.size.toDouble()
+                assertTrue(newShare >= 0.70, "new share $newShare < 0.70")
+                val mislabelled = picks.filter { it.familiarity == Familiarity.NEW && lib.isKnown(it.artistKey) }
+                assertTrue(mislabelled.isEmpty(), "artists the user has played were labelled new: $mislabelled")
+            }
         }
 
     @Test
@@ -225,6 +228,73 @@ class RadioSessionTest {
             assertTrue(session.nextPicks(1).isNotEmpty())
             assertTrue(session.nextPicks().isNotEmpty(), "second batch came back empty")
             assertTrue(!session.isExpanded, "second batch waited for the whole expansion (${testScheduler.currentTime} ms)")
+        }
+
+    /**
+     * A user who has played a little of most artists near their taste, as real libraries do: 600 of
+     * the 740 artists outside the profile, 500 of them visible only in a deep all-time chart. 250 ms
+     * per call keeps the expansion running while the first picks are drawn, as in the app.
+     */
+    private fun dabbler() =
+        SyntheticLibrary(callDelay = 250.milliseconds, lightlyPlayedCount = 600, chartedLightly = 500)
+
+    /** Draws the way the app does: straight away, while the expansion is still running. */
+    private suspend fun RadioSession.drawLive(
+        n: Int,
+        resolve: (RadioPick) -> Boolean = { true },
+    ): List<RadioPick> {
+        val picks = mutableListOf<RadioPick>()
+        while (picks.size < n) {
+            val batch = nextBatch { pick -> pick.takeIf(resolve) }.map { it.pick }
+            assertTrue(batch.isNotEmpty(), "${station.kind} stalled after ${picks.size} picks")
+            picks += batch
+        }
+        return picks.take(n)
+    }
+
+    @Test
+    fun aDiscoveryOpenerIsNewWithProbabilityD() =
+        runTest {
+            val station = StationConfig(StationKind.DISCOVERY, newShare = 0.8)
+            val openers = (1L..40L).map { seed -> session(station, dabbler(), seed).nextPicks(1).single() }
+            val newShare = openers.count { it.familiarity == Familiarity.NEW } / openers.size.toDouble()
+            assertTrue(newShare in 0.6..0.95, "new share of 40 openers at d = 0.8: $newShare")
+        }
+
+    @Test
+    fun theWarmUpKeepsSpacingAndTheNewShare() =
+        runTest {
+            val station = StationConfig(StationKind.DISCOVERY, newShare = 0.9, temperature = 2.0)
+            val picks =
+                (1L..5L).flatMap { seed ->
+                    val lib = dabbler()
+                    val drawn = session(station, lib, seed).drawLive(30)
+                    val report = balanceReport(drawn, null, RadioTuning().artistSpacing)
+                    assertEquals(0, report.spacingViolations, "seed $seed: artist repeated within 12 tracks")
+                    val mislabelled = drawn.filter { (it.familiarity == Familiarity.NEW) == lib.isKnown(it.artistKey) }
+                    assertTrue(mislabelled.isEmpty(), "seed $seed: known/new mislabelled: $mislabelled")
+                    drawn
+                }
+            val knownShare = picks.count { it.familiarity == Familiarity.KNOWN } / picks.size.toDouble()
+            assertTrue(knownShare <= 0.25, "known share of the first 30 picks at d = 0.9: $knownShare")
+        }
+
+    @Test
+    fun anAllNewDiscoveryStartsQuicklyDespitePoorMatches() =
+        runTest {
+            val station = StationConfig(StationKind.DISCOVERY, newShare = 1.0, temperature = 2.0)
+            // Two in three picks find no acceptable YouTube Music match, as with very obscure artists.
+            val matches = { pick: RadioPick -> pick.title.hashCode().mod(3) == 0 }
+            for (seed in 1L..5L) {
+                val session = session(station, dabbler(), seed)
+                val started = testScheduler.currentTime
+                assertEquals(1, session.drawLive(1, matches).size)
+                val waited = testScheduler.currentTime - started
+                assertTrue(waited <= 3_000, "seed $seed: first track after $waited ms")
+                val picks = session.drawLive(50, matches)
+                assertTrue(picks.all { it.familiarity == Familiarity.NEW }, "seed $seed: a known artist at d = 1")
+                assertEquals(0, balanceReport(picks, null, RadioTuning().artistSpacing).spacingViolations, "seed $seed")
+            }
         }
 
     @Test
