@@ -6,6 +6,7 @@ import org.simpmusic.lastfmradio.engine.ArtistKey
 import org.simpmusic.lastfmradio.engine.Familiarity
 import org.simpmusic.lastfmradio.engine.RadioPick
 import org.simpmusic.lastfmradio.engine.RadioTuning
+import org.simpmusic.lastfmradio.engine.Released
 import org.simpmusic.lastfmradio.engine.StationConfig
 import org.simpmusic.lastfmradio.engine.StationKind
 import org.simpmusic.lastfmradio.engine.TrackKey
@@ -25,10 +26,11 @@ data class SavedStation(
     val seedArtist: String? = null,
     val history: List<SavedPick> = emptyList(),
     val seedTag: String? = null,
+    val released: Released = Released.ANY,
 ) {
     /** Null when the saved values no longer pass [StationConfig]'s checks (e.g. a range changed). */
     fun config(): StationConfig? =
-        runCatching { StationConfig(kind, newShare, popularityAlpha, temperature, seedArtist, seedTag) }.getOrNull()
+        runCatching { StationConfig(kind, newShare, popularityAlpha, temperature, seedArtist, seedTag, released) }.getOrNull()
 
     /** The saved picks as session history. Scores aren't kept; history only needs keys and familiarity. */
     fun picks(): List<RadioPick> =
@@ -62,6 +64,7 @@ data class SavedStation(
             seedArtist = config.seedArtist,
             history = history.takeLast(tuning.savedHistoryLimit).map { SavedPick(it.artist, it.title, it.familiarity) },
             seedTag = config.seedTag,
+            released = config.released,
         )
 
         /** Null for anything unreadable: a missing station is better than a crash on restore. */

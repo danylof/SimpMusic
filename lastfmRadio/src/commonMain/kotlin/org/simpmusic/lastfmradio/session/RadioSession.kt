@@ -18,12 +18,14 @@ import org.simpmusic.lastfmradio.WallClock
 import org.simpmusic.lastfmradio.api.LastfmPeriod
 import org.simpmusic.lastfmradio.engine.ArtistKey
 import org.simpmusic.lastfmradio.engine.ArtistPlays
+import org.simpmusic.lastfmradio.engine.ArtistReleases
 import org.simpmusic.lastfmradio.engine.ArtistStats
 import org.simpmusic.lastfmradio.engine.Candidate
 import org.simpmusic.lastfmradio.engine.CatalogTrack
 import org.simpmusic.lastfmradio.engine.RadioDataSource
 import org.simpmusic.lastfmradio.engine.RadioPick
 import org.simpmusic.lastfmradio.engine.RadioTuning
+import org.simpmusic.lastfmradio.engine.ReleaseCatalog
 import org.simpmusic.lastfmradio.engine.SimilarArtist
 import org.simpmusic.lastfmradio.engine.SlotRule
 import org.simpmusic.lastfmradio.engine.StationConfig
@@ -42,12 +44,16 @@ import org.simpmusic.lastfmradio.engine.pickSeeds
 import org.simpmusic.lastfmradio.engine.pickTrack
 import org.simpmusic.lastfmradio.engine.precut
 import org.simpmusic.lastfmradio.engine.referenceListeners
+import org.simpmusic.lastfmradio.engine.releasesIn
 import org.simpmusic.lastfmradio.engine.sampleCandidate
 import org.simpmusic.lastfmradio.engine.samplingWeight
 import org.simpmusic.lastfmradio.engine.secondHopSources
 import org.simpmusic.lastfmradio.engine.slotRules
 import org.simpmusic.lastfmradio.engine.tagSeedWeights
 import org.simpmusic.lastfmradio.engine.trackWeight
+import org.simpmusic.lastfmradio.engine.verifiedArtist
+import org.simpmusic.lastfmradio.engine.yearOf
+import org.simpmusic.lastfmradio.match.isCredited
 import kotlin.random.Random
 
 private const val TAG = "LfmRadio"
@@ -88,9 +94,14 @@ class RadioSession(
     private val clock: WallClock = WallClock.System,
     /** Picks from before an app restart (§3.4), oldest first; they count as played. */
     restoredHistory: List<RadioPick> = emptyList(),
+    /** Release years and tracks for [StationConfig.released]; without one, a filtered station finds nothing. */
+    private val catalog: ReleaseCatalog? = null,
 ) {
     private val drawRandom = random
     private val expandRandom = Random(random.nextLong())
+
+    /** The Released filter's years, fixed when the station starts; null plays Last.fm's top tracks. */
+    private val releaseYears: IntRange? = station.released.years(yearOf(clock.nowMillis()))
 
     // ---- Expansion side: touched only while holding expandMutex. ----
     private val expandMutex = Mutex()
@@ -122,6 +133,12 @@ class RadioSession(
     private val recentScrobbles = mutableSetOf<TrackKey>()
     private val myTrackPlays = mutableMapOf<TrackKey, Long>()
     private val lovedTracks = mutableSetOf<TrackKey>()
+
+    /**
+     * Released filter: every artist checked against the catalogue so far. Null means checked and
+     * left out (not found, not verifiable, or nothing in range); only the others are drawable.
+     */
+    private val releaseChecks = mutableMapOf<ArtistKey, ArtistReleases?>()
 
     private val snapshot = MutableStateFlow(Snapshot.EMPTY)
 
@@ -286,10 +303,14 @@ class RadioSession(
                     drawRandom.sampleCandidate(eligible) {
                         samplingWeight(it, station.temperature, multipliers[it.artist] ?: 1.0)
                     } ?: break
+                // Release tracks are weighted by their Last.fm rank where Last.fm knows them, otherwise
+                // like the last of an artist's top tracks: brand-new songs barely have plays yet.
+                val ranks = current.releases[candidate.artist]?.lastfmRanks
                 val choice =
-                    tracksFor(candidate)?.let { tracks ->
+                    tracksFor(candidate, current)?.let { tracks ->
                         drawRandom.pickTrack(tracks, { isExcluded(it, current) }) { rank, key ->
-                            trackWeight(rank, current.myTrackPlays[key] ?: 0L, key in current.lovedTracks, station.kind, tuning)
+                            val r = if (ranks == null) rank else ranks[key] ?: tuning.tracksPerArtist
+                            trackWeight(r, current.myTrackPlays[key] ?: 0L, key in current.lovedTracks, station.kind, tuning)
                         }
                     }
                 if (choice == null) {
@@ -308,6 +329,7 @@ class RadioSession(
                         familiarity = candidate.familiarity,
                         score = candidate.adjustedScore,
                         listeners = candidate.listeners,
+                        match = track.match,
                     )
                 val match = resolve(pick)
                 if (match == null) {
@@ -325,11 +347,39 @@ class RadioSession(
         current: Snapshot,
     ) = key in playedTracks || key in failedMatches || key in current.recentScrobbles
 
-    private suspend fun tracksFor(candidate: Candidate): List<CatalogTrack>? {
+    private suspend fun tracksFor(
+        candidate: Candidate,
+        current: Snapshot,
+    ): List<CatalogTrack>? {
         trackLists[candidate.artist]?.let { return it }
-        val tracks = source.artistTopTracks(candidate.name, tuning.tracksPerArtist) ?: return null
+        val tracks =
+            if (releaseYears == null) {
+                source.artistTopTracks(candidate.name, tuning.tracksPerArtist)
+            } else {
+                current.releases[candidate.artist]?.let { releaseTracks(candidate.name, it) }
+            } ?: return null
         trackLists[candidate.artist] = tracks
         return tracks
+    }
+
+    /** The tracks of a few of the artist's releases in range, as the catalogue lists them. */
+    private suspend fun releaseTracks(
+        name: String,
+        found: ArtistReleases,
+    ): List<CatalogTrack>? {
+        val catalog = catalog ?: return null
+        val chosen = found.releases.shuffled(drawRandom).take(tuning.releasesPerArtist)
+        val lists = coroutineScope { chosen.map { release -> async { catalog.tracks(release) } }.awaitAll() }
+        if (lists.all { it == null }) return null
+        // Only the artist's own releases: a compilation or soundtrack they appear on is dated by
+        // itself, not by their song. Then only their own tracks (a split release has others'). A
+        // single's song is usually on the album too; the first copy is enough.
+        return lists
+            .filter { it != null && isCredited(name, it.artists) }
+            .flatMap { it!!.tracks }
+            .filter { isCredited(name, it) }
+            .map { CatalogTrack(artist = name, title = it.title, durationSeconds = it.durationSeconds, match = it) }
+            .distinctBy { TrackKey.of(it.artist, it.title) }
     }
 
     private suspend fun awaitNewerThan(version: Int) {
@@ -402,6 +452,8 @@ class RadioSession(
             }
             StationKind.LIBRARY, StationKind.MIX -> Unit
         }
+        // Released filter: an artist is drawable once the catalogue shows it has releases in range.
+        checkReleases(limit = tuning.fetchChunk)
         publish()
     }
 
@@ -433,6 +485,7 @@ class RadioSession(
         publish()
         expandGraph()
         fetchStats()
+        checkReleases(limit = tuning.releaseChecksPerRound)
         Logger.d(TAG, "Station ${station.kind} expanded: ${snapshot.value.pool.size} candidates")
     }
 
@@ -443,6 +496,7 @@ class RadioSession(
             rounds++
             expandGraph()
             fetchStats()
+            checkReleases(limit = tuning.releaseChecksPerRound)
             publish(complete = true)
             true
         }
@@ -461,6 +515,7 @@ class RadioSession(
         if (station.kind == StationKind.DISCOVERY || station.kind == StationKind.SIMILAR_ARTIST) {
             // The nearest neighbours become drawable before the slower second ring is fetched.
             fetchStats(budget = tuning.earlyStatsArtists)
+            checkReleases(limit = tuning.earlyStatsArtists)
             val expanded = firstHop.keys + secondHop.keys
             fetchSimilar(secondHopSources(currentScores(), firstHop, expanded, tuning.secondHopSeeds), secondHop)
         }
@@ -518,6 +573,7 @@ class RadioSession(
         if (seedWeights.isEmpty()) loadTagArtists()
         // As in Discovery: the strongest artists and L_ref (§4.3) before the rest of the pre-cut.
         fetchStats(budget = tuning.earlyStatsArtists)
+        checkReleases(limit = tuning.earlyStatsArtists)
     }
 
     /** The Tag station's artists, strongest first (§2 Tag). An unknown tag leaves the station empty. */
@@ -559,19 +615,67 @@ class RadioSession(
             .sortedWith(byScoreDescending(profile.weights))
             .take(tuning.referenceArtistCount)
 
-    private fun publish(complete: Boolean = false) {
+    private fun reference() = referenceListeners(referenceKeys().mapNotNull { stats[it]?.listeners })
+
+    /** Pre-cut artists whose familiarity is known, with s'(c): the pool before the Released filter. */
+    private fun drawable(): List<Candidate> {
         val scores = currentScores()
-        val reference = referenceListeners(referenceKeys().mapNotNull { stats[it]?.listeners })
-        val pool = buildPool(precutKeys(scores), scores, knownPlays, stats, names, reference, station.popularityAlpha, tuning)
+        return buildPool(precutKeys(scores), scores, knownPlays, stats, names, reference(), station.popularityAlpha, tuning)
+    }
+
+    /**
+     * Released filter: checks the strongest drawable artists not checked yet against the catalogue, at
+     * most [limit] of them, until [RadioTuning.releaseEligibleTarget] per round have passed. A check is
+     * the artist's Last.fm top tracks (cached, and needed to verify the catalogue artist) plus a few
+     * catalogue requests, [RadioTuning.fetchChunk] artists at a time.
+     */
+    private suspend fun checkReleases(limit: Int) {
+        val years = releaseYears ?: return
+        val target = tuning.releaseEligibleTarget * (rounds + 1)
+        val unchecked =
+            drawable()
+                .sortedByDescending { it.adjustedScore }
+                .map { it.artist }
+                .filter { it !in releaseChecks }
+                .take(limit)
+        for (chunk in unchecked.chunked(tuning.fetchChunk)) {
+            if (releaseChecks.values.count { it != null } >= target) break
+            val results = coroutineScope { chunk.map { key -> async { key to lookUpReleases(key, years) } }.awaitAll() }
+            for ((key, found) in results) releaseChecks[key] = found
+            publish()
+        }
+    }
+
+    /** The artist's releases in [years], or null to leave it out (never guess which artist it is). */
+    private suspend fun lookUpReleases(
+        key: ArtistKey,
+        years: IntRange,
+    ): ArtistReleases? {
+        val catalog = catalog ?: return null
+        val name = nameOf(key)
+        val top = source.artistTopTracks(name, tuning.tracksPerArtist) ?: return null
+        val found = catalog.artists(name) ?: return null
+        val artist = verifiedArtist(name, found, top.map { it.title }) ?: return null
+        val releases = releasesIn(artist.releases, years, tuning)
+        if (releases.isEmpty()) return null
+        val ranks = HashMap<TrackKey, Int>()
+        top.forEachIndexed { rank, track -> ranks.getOrPut(TrackKey.of(name, track.title)) { rank } }
+        return ArtistReleases(artist, releases, ranks)
+    }
+
+    private fun publish(complete: Boolean = false) {
+        val drawable = drawable()
+        val releases = buildMap { for ((key, found) in releaseChecks) if (found != null) put(key, found) }
         snapshot.value =
             Snapshot(
                 version = snapshot.value.version + 1,
-                pool = pool,
+                pool = if (releaseYears == null) drawable else drawable.filter { it.artist in releases },
                 neighbours = neighbourIndex(firstHop + secondHop),
                 recentScrobbles = recentScrobbles.toSet(),
                 myTrackPlays = myTrackPlays.toMap(),
                 lovedTracks = lovedTracks.toSet(),
-                referenceListeners = reference,
+                referenceListeners = reference(),
+                releases = releases,
                 complete = complete || snapshot.value.complete,
             )
     }
@@ -585,10 +689,12 @@ class RadioSession(
         val myTrackPlays: Map<TrackKey, Long>,
         val lovedTracks: Set<TrackKey>,
         val referenceListeners: Double?,
+        /** Released filter: the artists that passed, with their releases in range. */
+        val releases: Map<ArtistKey, ArtistReleases>,
         val complete: Boolean,
     ) {
         companion object {
-            val EMPTY = Snapshot(0, emptyList(), emptyMap(), emptySet(), emptyMap(), emptySet(), null, false)
+            val EMPTY = Snapshot(0, emptyList(), emptyMap(), emptySet(), emptyMap(), emptySet(), null, emptyMap(), false)
         }
     }
 }

@@ -13,7 +13,7 @@ import kotlin.math.abs
 import kotlin.math.max
 
 private const val TAG = "LfmRadio"
-private const val DAY_MILLIS = 24L * 60 * 60 * 1000
+internal const val DAY_MILLIS = 24L * 60 * 60 * 1000
 
 /**
  * One YouTube Music search result, reduced to what matching and the queue need.
@@ -97,13 +97,12 @@ fun bestMatch(
     candidates: List<MatchCandidate>,
     tuning: RadioTuning = RadioTuning(),
 ): MatchCandidate? {
-    val wantArtist = matchArtist(artist)
     val wantTitle = matchTitle(title)
     val allowedVersions = versionWords(title, tuning)
     return candidates
         .withIndex()
         .mapNotNull { (index, candidate) ->
-            if (candidate.artists.none { credit -> wantArtist in creditNames(credit) }) return@mapNotNull null
+            if (!isCredited(artist, candidate)) return@mapNotNull null
             val similarity = tokenSetRatio(wantTitle, matchTitle(candidate.title))
             if (similarity < tuning.matchTitleSimilarity) return@mapNotNull null
             if (!allowedVersions.containsAll(versionWords(candidate.title, tuning))) return@mapNotNull null
@@ -172,6 +171,21 @@ internal fun matchArtist(name: String): String {
  */
 private fun creditNames(credit: String): Set<String> =
     (listOf(credit) + credit.split(CREDIT_SEPARATORS)).map(::matchArtist).filter { it.isNotEmpty() }.toSet()
+
+/** Whether [artist] is among [candidate]'s credits, by the matcher's first rule. */
+fun isCredited(
+    artist: String,
+    candidate: MatchCandidate,
+): Boolean = isCredited(artist, candidate.artists)
+
+/** Whether [artist] is among [credits] (each one a name, or several joined: "A & B"). */
+fun isCredited(
+    artist: String,
+    credits: List<String>,
+): Boolean {
+    val want = matchArtist(artist)
+    return credits.any { credit -> want in creditNames(credit) }
+}
 
 /**
  * Token-set ratio, the fuzzywuzzy measure SPEC §3.3 names. Shared words are compared once, and

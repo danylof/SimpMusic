@@ -1,6 +1,7 @@
 package org.simpmusic.lastfmradio.engine
 
 import org.simpmusic.lastfmradio.api.LastfmPeriod
+import org.simpmusic.lastfmradio.match.MatchCandidate
 
 /**
  * What the engine reads from Last.fm, bound to one user. Production goes through
@@ -93,6 +94,8 @@ data class CatalogTrack(
     val title: String,
     /** Seconds; null when Last.fm doesn't know. The matcher uses it (SPEC §3.3 rule 5). */
     val durationSeconds: Int? = null,
+    /** Set when the track comes from the catalogue itself (Released filter): playable without matching. */
+    val match: MatchCandidate? = null,
 )
 
 data class ArtistStats(

@@ -42,6 +42,7 @@ import com.maxrave.domain.repository.SearchRepository
 import com.maxrave.domain.utils.Resource
 import com.maxrave.logger.Logger
 import com.maxrave.simpmusic.ui.icon.ArrowOutward
+import com.maxrave.simpmusic.ui.icon.CalendarToday
 import com.maxrave.simpmusic.ui.icon.AutoGraph
 import com.maxrave.simpmusic.ui.icon.GraphicEq
 import com.maxrave.simpmusic.ui.icon.History
@@ -70,9 +71,12 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.simpmusic.lastfmradio.engine.ArtistKey
 import org.simpmusic.lastfmradio.engine.RadioSuggestions
 import org.simpmusic.lastfmradio.engine.RadioTuning
+import org.simpmusic.lastfmradio.engine.Released
 import org.simpmusic.lastfmradio.engine.StationConfig
 import org.simpmusic.lastfmradio.engine.StationKind
 import simpmusic.composeapp.generated.resources.Res
+import simpmusic.composeapp.generated.resources.lfm_home_fresh
+import simpmusic.composeapp.generated.resources.lfm_home_fresh_reason
 import simpmusic.composeapp.generated.resources.lfm_home_genre
 import simpmusic.composeapp.generated.resources.lfm_home_genre_reason
 import simpmusic.composeapp.generated.resources.lfm_home_nearby
@@ -88,8 +92,8 @@ import simpmusic.composeapp.generated.resources.lfm_home_subtitle
 import simpmusic.composeapp.generated.resources.lfm_home_title
 import kotlin.time.Clock
 
-// LFM-RADIO: fork feature (SPEC §5.1). The Home panel: three artist stations from the user's Last.fm
-// charts and one genre station from their top tags.
+// LFM-RADIO: fork feature (SPEC §5.1). The Home panel: artist stations from the user's Last.fm charts
+// and genre stations from their tags (plain, new releases, and nearby).
 
 private const val TAG = "LfmRadio"
 
@@ -99,11 +103,24 @@ private const val PANEL_KEY = "lfm_radio_home"
 /** Rediscover leans familiar: mostly the forgotten artist and the artists around it you already know. */
 private const val REDISCOVER_NEW_SHARE = 0.3
 
-enum class SuggestionKind { RECENT, REDISCOVER, RANDOM, GENRE, NEARBY }
+enum class SuggestionKind {
+    RECENT,
+    REDISCOVER,
+    RANDOM,
+    GENRE,
+
+    /** New releases in one of the user's genres: a Tag station with [Released.RECENT]. */
+    FRESH,
+    NEARBY,
+    ;
+
+    /** Seeded with a tag rather than an artist. */
+    val isGenre: Boolean get() = this == GENRE || this == FRESH || this == NEARBY
+}
 
 data class SuggestionCard(
     val kind: SuggestionKind,
-    /** The seed artist, or for [SuggestionKind.GENRE] and [SuggestionKind.NEARBY] the tag. */
+    /** The seed artist, or the tag for [SuggestionKind.isGenre] kinds. */
     val name: String,
     val photoUrl: String?,
 ) {
@@ -169,7 +186,7 @@ class LastfmRadioShelfViewModel(
         viewModelScope.launch {
             // Song radio's settings from Settings, so there is one place to tune one-tap stations.
             val settings = songRadio.tuning.first()
-            val genre = card.kind == SuggestionKind.GENRE || card.kind == SuggestionKind.NEARBY
+            val genre = card.kind.isGenre
             val config =
                 StationConfig(
                     kind = if (genre) StationKind.TAG else StationKind.SIMILAR_ARTIST,
@@ -178,6 +195,7 @@ class LastfmRadioShelfViewModel(
                     temperature = settings.temperature,
                     seedArtist = card.name.takeUnless { genre },
                     seedTag = card.name.takeIf { genre },
+                    released = if (card.kind == SuggestionKind.FRESH) Released.RECENT else Released.ANY,
                 )
             queue.launch(config, mediaPlayerHandler) { result ->
                 _state.update { it.copy(starting = null) }
@@ -195,7 +213,7 @@ class LastfmRadioShelfViewModel(
         try {
             // On failure the old picks stay up; the next visit tries again.
             val last = previous?.suggestions
-            val avoidGenres = last?.genres.orEmpty() + last?.nearby.orEmpty()
+            val avoidGenres = last?.genres.orEmpty() + last?.nearby.orEmpty() + last?.fresh.orEmpty()
             val suggestions = queue.suggestions(avoid = last?.artists.orEmpty(), avoidGenres = avoidGenres) ?: return
             // Nine artist searches: side by side, so a refresh takes about as long as one.
             val photos =
@@ -230,6 +248,7 @@ class LastfmRadioShelfViewModel(
                 s.random.map { SuggestionCard(SuggestionKind.RANDOM, it, panel.photos[it]) } +
                 // A genre has no picture; the card shows its icon.
                 s.genres.map { SuggestionCard(SuggestionKind.GENRE, it, photoUrl = null) } +
+                s.fresh.map { SuggestionCard(SuggestionKind.FRESH, it, photoUrl = null) } +
                 s.nearby.map { SuggestionCard(SuggestionKind.NEARBY, it, photoUrl = null) }
         _state.update { it.copy(cards = cards) }
     }
@@ -340,6 +359,7 @@ private fun SuggestionKind.label(): StringResource =
         SuggestionKind.REDISCOVER -> Res.string.lfm_home_rediscover
         SuggestionKind.RANDOM -> Res.string.lfm_home_random
         SuggestionKind.GENRE -> Res.string.lfm_home_genre
+        SuggestionKind.FRESH -> Res.string.lfm_home_fresh
         SuggestionKind.NEARBY -> Res.string.lfm_home_nearby
     }
 
@@ -349,6 +369,7 @@ private fun SuggestionKind.reason(): StringResource =
         SuggestionKind.REDISCOVER -> Res.string.lfm_home_rediscover_reason
         SuggestionKind.RANDOM -> Res.string.lfm_home_random_reason
         SuggestionKind.GENRE -> Res.string.lfm_home_genre_reason
+        SuggestionKind.FRESH -> Res.string.lfm_home_fresh_reason
         SuggestionKind.NEARBY -> Res.string.lfm_home_nearby_reason
     }
 
@@ -358,5 +379,6 @@ private fun SuggestionKind.icon(): ImageVector =
         SuggestionKind.REDISCOVER -> SimpIcons.History
         SuggestionKind.RANDOM -> SimpIcons.Shuffle
         SuggestionKind.GENRE -> SimpIcons.GraphicEq
+        SuggestionKind.FRESH -> SimpIcons.CalendarToday
         SuggestionKind.NEARBY -> SimpIcons.ArrowOutward
     }

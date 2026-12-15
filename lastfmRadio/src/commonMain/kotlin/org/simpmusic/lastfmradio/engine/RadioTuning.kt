@@ -159,6 +159,29 @@ data class RadioTuning(
             "love", "loved", "awesome", "beautiful", "amazing", "cool", "spotify", "under 2000 listeners",
             "female vocalists", "male vocalists", "female vocalist", "male vocalist", "all", "music",
         ),
+    // Released filter (SPEC §2 "Released")
+    /**
+     * Release titles holding one of these (as whole words) are reissues, compilations, live
+     * recordings or remixes: their year isn't when the music came out, or it isn't the music itself.
+     */
+    val releaseSkipWords: List<String> =
+        listOf(
+            "remaster", "remastered", "remasters", "deluxe", "anniversary", "edition", "reissue", "expanded",
+            "best of", "greatest hits", "anthology", "collection", "essentials", "b sides", "rarities",
+            "live at", "live in", "live from", "live on", "live session", "live sessions", "unplugged", "in concert",
+            "itunes session", "spotify sessions", "spotify singles", "remix", "remixes", "remixed",
+        ),
+    /**
+     * Artists checked against the catalogue per expansion round (strongest first; about 3 YouTube
+     * requests each, then cached for [releaseCacheDays])...
+     */
+    val releaseChecksPerRound: Int = 120,
+    /** ...unless this many have passed (per round so far): enough for spacing with room to spare. */
+    val releaseEligibleTarget: Int = 40,
+    /** Releases in range an artist's tracks are drawn from (one album page each), chosen at random. */
+    val releasesPerArtist: Int = 3,
+    /** How long an artist's catalogue and a release's track list are kept; new releases show up after this. */
+    val releaseCacheDays: Int = 14,
 )
 
 enum class StationKind {
@@ -194,6 +217,8 @@ data class StationConfig(
     val seedArtist: String? = null,
     /** [StationKind.TAG] only: the tag as the user typed or chose it, e.g. "shoegaze". */
     val seedTag: String? = null,
+    /** Which release years to play; [Released.ANY] plays Last.fm's top tracks as before. */
+    val released: Released = Released.ANY,
 ) {
     init {
         require(newShare in 0.0..1.0) { "newShare must be in [0, 1]" }
