@@ -18,6 +18,7 @@ import org.simpmusic.lastfmradio.engine.balanceReport
 import org.simpmusic.lastfmradio.session.LastfmRadioDataSource
 import org.simpmusic.lastfmradio.session.RadioSession
 import org.simpmusic.lastfmradio.session.genresOf
+import org.simpmusic.lastfmradio.session.nearbyGenresOf
 import java.io.File
 import java.util.Properties
 import kotlin.random.Random
@@ -78,6 +79,10 @@ internal suspend fun previewStation(
             } else {
                 null
             }
+        val nearby =
+            genres?.let { own ->
+                source.libraryArtists(tuning.libraryChartLimit, tuning.libraryChartPages)?.let { source.nearbyGenresOf(it, own, tuning) }
+            }
         val session = RadioSession(station, source, this, tuning, random)
         val started = System.nanoTime()
         session.prepare()
@@ -93,6 +98,7 @@ internal suspend fun previewStation(
         buildString {
             appendLine(describe(station))
             genres?.let { appendLine("Your genres: ${it.joinToString(", ").ifEmpty { "(none)" }}") }
+            nearby?.let { appendLine("Nearby genres: ${it.joinToString(", ").ifEmpty { "(none)" }}") }
             appendLine(
                 "Pool: ${pool.size} artists (${pool.count { it.familiarity == Familiarity.KNOWN }} known, " +
                     "${pool.count { it.familiarity == Familiarity.NEW }} new) · L_ref ${reference?.let(::compact) ?: "?"} · " +

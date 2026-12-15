@@ -78,6 +78,36 @@ class TagsTest {
     }
 
     @Test
+    fun nearbyArtistsAreUnplayedAndRankedBySummedSimilarity() {
+        val t = tuning.copy(similarityExponent = 1.0)
+        val neighbours =
+            nearbyArtists(
+                listOf(
+                    // 400 plays → weight 20; 100 plays → 10.
+                    ArtistPlays("Heavy", 400) to listOf(SimilarArtist("Near", 0.5), SimilarArtist("Light", 1.0), SimilarArtist("Both", 0.2)),
+                    ArtistPlays("Light", 100) to listOf(SimilarArtist("Both", 0.8), SimilarArtist("heavy", 1.0)),
+                ),
+                played = setOf(ArtistKey.of("Heavy"), ArtistKey.of("Light")),
+                tuning = t,
+            )
+        // Near 20·0.5 = 10; Both 20·0.2 + 10·0.8 = 12. The user's own artists are left out.
+        assertEquals(listOf("Both", "Near"), neighbours.map { it.name })
+        assertEquals(12.0, neighbours.first().weight, 1e-12)
+    }
+
+    @Test
+    fun nearbyGenresLeaveOutTheUsersOwnInAnySpelling() {
+        val tagged =
+            listOf(
+                NearbyArtist("N1", 10.0) to listOf(TagWeight("Shoegaze", 100), TagWeight("slowcore", 80), TagWeight("seen live", 100)),
+                NearbyArtist("N2", 5.0) to listOf(TagWeight("shoegaze", 100), TagWeight("slowcore", 100), TagWeight("sadcore", 90)),
+                NearbyArtist("N3", 1.0) to listOf(TagWeight("sadcore", 100), TagWeight("one-off", 100)),
+            )
+        // slowcore 8 + 5 = 13 beats sadcore 4.5 + 1 = 5.5; shoegaze is the user's own, one-off has one artist.
+        assertEquals(listOf("slowcore", "sadcore"), nearbyGenres(tagged, own = listOf("shoe-gaze", "dream pop"), tuning))
+    }
+
+    @Test
     fun theHomeGenresAreDistinctAndAvoidThePreviousOnesWhileOthersRemain() {
         val genres = listOf("shoegaze", "dream pop", "ambient", "noise", "post-rock")
         repeat(50) { seed ->

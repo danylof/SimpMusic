@@ -137,7 +137,7 @@ data class RadioTuning(
     val tagRankExponent: Double = 0.5,
     /** The user's genres come from the tags of this many all-time top artists (one artist.getTopTags each). */
     val genreArtists: Int = 30,
-    /** Genres offered in the picker; the Home panel's genre card draws from the same list. */
+    /** Genres offered in the picker, and nearby genres too; the Home panel's cards draw from these lists. */
     val genreCount: Int = 12,
     /** η: an artist counts towards the user's genres with plays^η, so one obsession can't set them all. */
     val genrePlaysExponent: Double = 0.5,
@@ -145,6 +145,10 @@ data class RadioTuning(
     val genreMinTagWeight: Int = 10,
     /** A genre needs this many of the user's artists, so one artist's odd tag can't become one. */
     val genreMinArtists: Int = 2,
+    /** Nearby genres: the all-time top artists whose artist.getSimilar lists find the neighbours. */
+    val nearbySeedArtists: Int = 20,
+    /** Nearby genres: the neighbours (unplayed, by m(n)) whose tags are read, one artist.getTopTags each. */
+    val nearbyArtists: Int = 30,
     /** Common tags that aren't genres. Compared after [tagKey] folding; typing one in the picker still works. */
     val genreStoplist: Set<String> =
         setOf(

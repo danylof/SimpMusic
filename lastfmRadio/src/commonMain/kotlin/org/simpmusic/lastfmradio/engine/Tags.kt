@@ -48,6 +48,79 @@ data class TaggedArtist(
 fun topGenres(
     artists: List<TaggedArtist>,
     tuning: RadioTuning = RadioTuning(),
+): List<String> =
+    rankTags(
+        artists.map { WeightedTags(it.name, it.plays.coerceAtLeast(0L).toDouble().pow(tuning.genrePlaysExponent), it.tags) },
+        tuning,
+    ).take(tuning.genreCount)
+
+/** An artist near the user's taste that they haven't played, with m(n) from [nearbyArtists]. */
+data class NearbyArtist(
+    val name: String,
+    val weight: Double,
+)
+
+/**
+ * Artists near the user's taste that they haven't played, strongest first, at most
+ * [RadioTuning.nearbyArtists]:
+ *
+ *     m(n) = Σ_a plays(a)^η · match(a, n)^γ
+ *
+ * over the user's top artists a with their artist.getSimilar lists ([similar]), for n not in
+ * [played]. η and γ are the genre and graph exponents ([RadioTuning.genrePlaysExponent],
+ * [RadioTuning.similarityExponent]).
+ */
+fun nearbyArtists(
+    similar: List<Pair<ArtistPlays, List<SimilarArtist>>>,
+    played: Set<ArtistKey>,
+    tuning: RadioTuning = RadioTuning(),
+): List<NearbyArtist> {
+    val weights = LinkedHashMap<ArtistKey, Double>()
+    val names = HashMap<ArtistKey, String>()
+    for ((artist, neighbours) in similar) {
+        val seed = artist.plays.coerceAtLeast(0L).toDouble().pow(tuning.genrePlaysExponent)
+        for (n in neighbours) {
+            val key = ArtistKey.of(n.name)
+            if (key in played || n.match <= 0.0) continue
+            weights[key] = (weights[key] ?: 0.0) + seed * n.match.coerceAtMost(1.0).pow(tuning.similarityExponent)
+            names.getOrPut(key) { n.name }
+        }
+    }
+    return weights.keys
+        .sortedWith(byScoreDescending(weights))
+        .take(tuning.nearbyArtists)
+        .map { NearbyArtist(names.getValue(it), weights.getValue(it)) }
+}
+
+/**
+ * Genres next to the user's, strongest first, at most [RadioTuning.genreCount]: the tags of
+ * [neighbours] (from [nearbyArtists]) ranked by
+ *
+ *     h(t) = Σ_n m(n) · c(n, t) / 100
+ *
+ * with the filters of [topGenres], leaving out the user's own genres [own].
+ */
+fun nearbyGenres(
+    neighbours: List<Pair<NearbyArtist, List<TagWeight>>>,
+    own: Collection<String>,
+    tuning: RadioTuning = RadioTuning(),
+): List<String> {
+    val ownKeys = own.mapTo(HashSet(), ::tagKey)
+    return rankTags(neighbours.map { (n, tags) -> WeightedTags(n.name, n.weight, tags) }, tuning)
+        .filter { tagKey(it) !in ownKeys }
+        .take(tuning.genreCount)
+}
+
+private class WeightedTags(
+    val name: String,
+    val weight: Double,
+    val tags: List<TagWeight>,
+)
+
+/** Every tag that passes the genre filters, by Σ weight · c / 100, strongest first. */
+private fun rankTags(
+    artists: List<WeightedTags>,
+    tuning: RadioTuning,
 ): List<String> {
     val stop = tuning.genreStoplist.mapTo(HashSet(), ::tagKey)
     // All keyed by tagKey, in first-seen order so ties resolve the same way every run.
@@ -55,7 +128,7 @@ fun topGenres(
     val holders = HashMap<String, MutableSet<ArtistKey>>()
     val spellings = HashMap<String, LinkedHashMap<String, Double>>()
     for (artist in artists) {
-        val weight = artist.plays.coerceAtLeast(0L).toDouble().pow(tuning.genrePlaysExponent)
+        val weight = artist.weight
         val ownName = tagKey(artist.name)
         val counted = HashSet<String>()
         for (tag in artist.tags) {
@@ -75,7 +148,6 @@ fun topGenres(
     return scores.entries
         .filter { (holders[it.key]?.size ?: 0) >= tuning.genreMinArtists }
         .sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key })
-        .take(tuning.genreCount)
         .map { (key, _) -> spellings.getValue(key).entries.maxBy { it.value }.key }
 }
 

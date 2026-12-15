@@ -24,6 +24,8 @@
     <string name="lfm_radio_tag">Tag or genre</string>
     <string name="lfm_radio_your_genres">Your genres</string>
     <string name="lfm_radio_genres_loading">Finding your genres…</string>
+    <string name="lfm_radio_nearby_genres">Nearby genres</string>
+    <string name="lfm_radio_nearby_loading">Finding genres next to yours…</string>
     <string name="lfm_radio_need_tag">Enter a tag, or pick one of your genres</string>
     <string name="lfm_radio_tag_nothing">Nothing playable for this tag. Check the spelling, or try a broader one.</string>
     <string name="lfm_radio_familiar">Familiar</string>
@@ -55,4 +57,6 @@
     <string name="lfm_home_random_reason">From your library</string>
     <string name="lfm_home_genre">Genre</string>
     <string name="lfm_home_genre_reason">One of your genres</string>
+    <string name="lfm_home_nearby">Nearby genre</string>
+    <string name="lfm_home_nearby_reason">Next to your genres</string>
 </resources>
