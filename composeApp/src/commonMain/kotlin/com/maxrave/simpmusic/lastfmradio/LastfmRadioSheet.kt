@@ -70,6 +70,8 @@ import simpmusic.composeapp.generated.resources.lfm_radio_defaults
 import simpmusic.composeapp.generated.resources.lfm_radio_familiar
 import simpmusic.composeapp.generated.resources.lfm_radio_focused
 import simpmusic.composeapp.generated.resources.lfm_radio_genres_loading
+import simpmusic.composeapp.generated.resources.lfm_radio_nearby_genres
+import simpmusic.composeapp.generated.resources.lfm_radio_nearby_loading
 import simpmusic.composeapp.generated.resources.lfm_radio_need_artist
 import simpmusic.composeapp.generated.resources.lfm_radio_need_tag
 import simpmusic.composeapp.generated.resources.lfm_radio_new
@@ -195,7 +197,23 @@ fun LastfmRadioSheet(
                     keyboardActions = KeyboardActions(onGo = { viewModel.play() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                GenreChips(state.genres, chosen = state.seedTag, onPick = viewModel::setSeedTag)
+                GenreChips(
+                    state.genres,
+                    Res.string.lfm_radio_your_genres,
+                    Res.string.lfm_radio_genres_loading,
+                    chosen = state.seedTag,
+                    onPick = viewModel::setSeedTag,
+                )
+                // Nearby genres are worked out from the user's, so their row appears once those are in.
+                if (state.genres != null) {
+                    GenreChips(
+                        state.nearbyGenres,
+                        Res.string.lfm_radio_nearby_genres,
+                        Res.string.lfm_radio_nearby_loading,
+                        chosen = state.seedTag,
+                        onPick = viewModel::setSeedTag,
+                    )
+                }
             }
 
             val tuning = state.tuning
@@ -245,21 +263,23 @@ fun LastfmRadioSheet(
     }
 }
 
-/** The user's genres as one-tap choices for the Tag field; a line while they load. */
+/** Genres as one-tap choices for the Tag field, under [title]; the [loading] line while they load. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GenreChips(
     genres: List<String>?,
+    title: StringResource,
+    loading: StringResource,
     chosen: String,
     onPick: (String) -> Unit,
 ) {
     if (genres == null) {
-        Text(stringResource(Res.string.lfm_radio_genres_loading), style = typo().bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(loading), style = typo().bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
     if (genres.isEmpty()) return
     Column {
-        Text(stringResource(Res.string.lfm_radio_your_genres), style = typo().labelLarge)
+        Text(stringResource(title), style = typo().labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (genre in genres) {
                 FilterChip(

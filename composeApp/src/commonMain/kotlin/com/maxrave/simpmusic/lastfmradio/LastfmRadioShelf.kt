@@ -41,6 +41,7 @@ import com.maxrave.domain.mediaservice.handler.MediaPlayerHandler
 import com.maxrave.domain.repository.SearchRepository
 import com.maxrave.domain.utils.Resource
 import com.maxrave.logger.Logger
+import com.maxrave.simpmusic.ui.icon.ArrowOutward
 import com.maxrave.simpmusic.ui.icon.AutoGraph
 import com.maxrave.simpmusic.ui.icon.GraphicEq
 import com.maxrave.simpmusic.ui.icon.History
@@ -74,6 +75,8 @@ import org.simpmusic.lastfmradio.engine.StationKind
 import simpmusic.composeapp.generated.resources.Res
 import simpmusic.composeapp.generated.resources.lfm_home_genre
 import simpmusic.composeapp.generated.resources.lfm_home_genre_reason
+import simpmusic.composeapp.generated.resources.lfm_home_nearby
+import simpmusic.composeapp.generated.resources.lfm_home_nearby_reason
 import simpmusic.composeapp.generated.resources.lfm_home_random
 import simpmusic.composeapp.generated.resources.lfm_home_random_reason
 import simpmusic.composeapp.generated.resources.lfm_home_recent
@@ -96,11 +99,11 @@ private const val PANEL_KEY = "lfm_radio_home"
 /** Rediscover leans familiar: mostly the forgotten artist and the artists around it you already know. */
 private const val REDISCOVER_NEW_SHARE = 0.3
 
-enum class SuggestionKind { RECENT, REDISCOVER, RANDOM, GENRE }
+enum class SuggestionKind { RECENT, REDISCOVER, RANDOM, GENRE, NEARBY }
 
 data class SuggestionCard(
     val kind: SuggestionKind,
-    /** The seed artist, or for [SuggestionKind.GENRE] the tag. */
+    /** The seed artist, or for [SuggestionKind.GENRE] and [SuggestionKind.NEARBY] the tag. */
     val name: String,
     val photoUrl: String?,
 ) {
@@ -166,7 +169,7 @@ class LastfmRadioShelfViewModel(
         viewModelScope.launch {
             // Song radio's settings from Settings, so there is one place to tune one-tap stations.
             val settings = songRadio.tuning.first()
-            val genre = card.kind == SuggestionKind.GENRE
+            val genre = card.kind == SuggestionKind.GENRE || card.kind == SuggestionKind.NEARBY
             val config =
                 StationConfig(
                     kind = if (genre) StationKind.TAG else StationKind.SIMILAR_ARTIST,
@@ -192,7 +195,8 @@ class LastfmRadioShelfViewModel(
         try {
             // On failure the old picks stay up; the next visit tries again.
             val last = previous?.suggestions
-            val suggestions = queue.suggestions(avoid = last?.artists.orEmpty(), avoidGenres = last?.genres.orEmpty()) ?: return
+            val avoidGenres = last?.genres.orEmpty() + last?.nearby.orEmpty()
+            val suggestions = queue.suggestions(avoid = last?.artists.orEmpty(), avoidGenres = avoidGenres) ?: return
             // Nine artist searches: side by side, so a refresh takes about as long as one.
             val photos =
                 coroutineScope {
@@ -225,7 +229,8 @@ class LastfmRadioShelfViewModel(
                 s.rediscover.map { SuggestionCard(SuggestionKind.REDISCOVER, it, panel.photos[it]) } +
                 s.random.map { SuggestionCard(SuggestionKind.RANDOM, it, panel.photos[it]) } +
                 // A genre has no picture; the card shows its icon.
-                s.genres.map { SuggestionCard(SuggestionKind.GENRE, it, photoUrl = null) }
+                s.genres.map { SuggestionCard(SuggestionKind.GENRE, it, photoUrl = null) } +
+                s.nearby.map { SuggestionCard(SuggestionKind.NEARBY, it, photoUrl = null) }
         _state.update { it.copy(cards = cards) }
     }
 
@@ -335,6 +340,7 @@ private fun SuggestionKind.label(): StringResource =
         SuggestionKind.REDISCOVER -> Res.string.lfm_home_rediscover
         SuggestionKind.RANDOM -> Res.string.lfm_home_random
         SuggestionKind.GENRE -> Res.string.lfm_home_genre
+        SuggestionKind.NEARBY -> Res.string.lfm_home_nearby
     }
 
 private fun SuggestionKind.reason(): StringResource =
@@ -343,6 +349,7 @@ private fun SuggestionKind.reason(): StringResource =
         SuggestionKind.REDISCOVER -> Res.string.lfm_home_rediscover_reason
         SuggestionKind.RANDOM -> Res.string.lfm_home_random_reason
         SuggestionKind.GENRE -> Res.string.lfm_home_genre_reason
+        SuggestionKind.NEARBY -> Res.string.lfm_home_nearby_reason
     }
 
 private fun SuggestionKind.icon(): ImageVector =
@@ -351,4 +358,5 @@ private fun SuggestionKind.icon(): ImageVector =
         SuggestionKind.REDISCOVER -> SimpIcons.History
         SuggestionKind.RANDOM -> SimpIcons.Shuffle
         SuggestionKind.GENRE -> SimpIcons.GraphicEq
+        SuggestionKind.NEARBY -> SimpIcons.ArrowOutward
     }

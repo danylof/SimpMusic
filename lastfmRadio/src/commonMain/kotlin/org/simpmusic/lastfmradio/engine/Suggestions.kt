@@ -17,6 +17,8 @@ data class RadioSuggestions(
     val random: List<String> = emptyList(),
     /** Among the user's top genres, for Tag stations (not artists, so not in [artists]). */
     val genres: List<String> = emptyList(),
+    /** Among the genres next to the user's ([nearbyGenres]), also for Tag stations. */
+    val nearby: List<String> = emptyList(),
 ) {
     val artists: List<String> get() = recent + rediscover + random
 }

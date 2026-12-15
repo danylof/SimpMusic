@@ -59,6 +59,8 @@ data class LastfmRadioUiState(
     val seedTag: String = "",
     /** The user's top genres for the Tag chips; null until they've loaded. */
     val genres: List<String>? = null,
+    /** Genres next to the user's, for the Nearby chips; null until they've loaded. */
+    val nearbyGenres: List<String>? = null,
     val loggedIn: Boolean = true,
     val available: Boolean = true,
     val starting: Boolean = false,
@@ -121,7 +123,8 @@ class LastfmRadioViewModel(
 
     /**
      * The Tag chips: about 30 artist.getTopTags calls the first time (~8 s at 4 req/s), cached for a
-     * month after. Only once the Tag station is chosen, so opening the picker costs nothing.
+     * month after; then the Nearby chips, which leave the user's genres out and cost about 60 more.
+     * Only once the Tag station is chosen, so opening the picker costs nothing.
      */
     private fun loadGenres() {
         if (genresRequested) return
@@ -129,6 +132,8 @@ class LastfmRadioViewModel(
         viewModelScope.launch {
             val genres = queue.userGenres()
             _state.update { it.copy(genres = genres) }
+            val nearby = queue.nearbyGenres(own = genres)
+            _state.update { it.copy(nearbyGenres = nearby) }
         }
     }
 

@@ -37,9 +37,15 @@ These mirror the old Last.fm station types. Every station uses the same engine; 
 | **Discovery** | my top artists, 2-hop graph | ~0.8 | artists I've never scrobbled, reached through my neighbourhood |
 | **Similar to *artist*** | one artist (+ its neighbours) | user slider | old "Similar Artists Radio"; my profile only filters out recently played tracks |
 | **Song radio** | a song (played first) + its first credited artist and neighbours | 0.7 (Settings) | Similar-to with its own defaults (α 0.4, τ 1.5) for discovery; started from a song's menu, tuned once in Settings → Last.fm |
-| **Tag** | the tag's top 500 artists (`tag.getTopArtists`), k-th weighted k^(−ρ), ρ = 0.5 | 0.5 | stays on genre: no similar-artist expansion. Typed, picked from the user's genres, or started from the Home Genre card |
+| **Tag** | the tag's top 500 artists (`tag.getTopArtists`), k-th weighted k^(−ρ), ρ = 0.5 | 0.5 | stays on genre: no similar-artist expansion. Typed, picked from the user's genres or nearby genres, or started from a Home Genre or Nearby genre card |
 
 **The user's genres.** The tags of the user's top 30 all-time artists (`artist.getTopTags`), scored g(t) = Σ_a plays(a)^η · c(a, t)/100 with η = 0.5 and c ∈ [0, 100] Last.fm's tag strength. Tags below 10, held by fewer than 2 of the artists, naming the artist, or on a stoplist of non-genres ("seen live", "favorites", "female vocalists", …) are dropped. "Post-Rock", "post rock" and "postrock" count as one. The top 12 are offered, shown in lower case.
+
+**Nearby genres.** Genres next to the user's, for exploring past them. Last.fm's `tag.getSimilar` returns empty lists, so they're worked out from the graph:
+- The neighbours are artists the user hasn't played (whole library, §4.4), scored m(n) = Σ_a plays(a)^η · match(a, n)^γ over the user's top 20 all-time artists a and their `artist.getSimilar` lists, with η = 0.5 and γ = 1.5. The top 30 are kept.
+- Their tags are scored h(t) = Σ_n m(n) · c(n, t)/100, with the same filters as the user's genres. Any of the user's 12 genres is left out, and up to 12 are offered.
+- Cost on a cold cache is ~60 requests, mostly the stations' own cached `artist.getSimilar` calls, then a month of cache.
+- Shown as a second chip row (Nearby genres) under the user's genres in the picker, and as the Home panel's Nearby genre cards (§5.1).
 
 ---
 
@@ -84,7 +90,7 @@ core/data    (handlers' loadMore branch, YT matcher impl,
   | `artist.getTopTracks` (limit 50) | track pool per artist |
   | `artist.getInfo` (+ `username`) | global `listeners` (popularity penalty) and `userplaycount` (known/new) |
   | `tag.getTopArtists` (limit 500) | Tag station's artists |
-  | `artist.getTopTags` (`autocorrect=1`) | the user's genres (Tag chips, Home Genre card) |
+  | `artist.getTopTags` (`autocorrect=1`) | the user's genres and nearby genres (Tag chips, Home Genre and Nearby genre cards) |
 
 - **Rate limit:** the Last.fm API ToS allow at most 5 requests per second per IP, averaged over 5 minutes. The client enforces **≤ 4 req/s** with a token bucket shared by all callers. On error 29 (rate limit) or 11/16 (temporarily unavailable): exponential backoff, at most 3 retries. Last.fm sometimes returns HTTP 200 with an error body, so always check the payload.
 - Send an identifiable `User-Agent` (e.g. `SimpMusic-LastfmRadio/<version> (personal build)`).
@@ -232,7 +238,7 @@ Targets: first track ≤ 3 s with a warm cache, ≤ 6 s cold.
 ## 5. UI (composeApp)
 
 MVP (phase 4):
-- A **"Last.fm Radio"** entry where Replay Mix lives (`LibraryDynamicPlaylistScreen`), opening a station picker sheet: Library · Mix · Discovery · Similar to… (artist field) · Tag (tag field plus chips of the user's genres, loaded the first time Tag is chosen).
+- A **"Last.fm Radio"** entry where Replay Mix lives (`LibraryDynamicPlaylistScreen`), opening a station picker sheet: Library · Mix · Discovery · Similar to… (artist field) · Tag (tag field plus chips of the user's genres, loaded the first time Tag is chosen, then a row of nearby genres).
 - A tuning sheet with three sliders and plain-language labels:
   - **Familiar ↔ New** (`d`)
   - **Popular ↔ Niche** (`α`)
@@ -247,7 +253,7 @@ Later: a "why this track" line in the queue ("Similar to Boards of Canada · 0.8
 
 ### 5.1 Home panel: "Last.fm Radio for you"
 
-A row under Home's first shelf (one `LFM-RADIO` line in `HomeScreen.kt`) with three cards of each of four kinds (`suggestPerKind` = 3), grouped by kind. Recent, Rediscover and Random start a Similar-to station seeded with one of the user's artists; Genre starts a Tag station:
+A row under Home's first shelf (one `LFM-RADIO` line in `HomeScreen.kt`) with three cards of each of five kinds (`suggestPerKind` = 3), grouped by kind. Recent, Rediscover and Random start a Similar-to station seeded with one of the user's artists; Genre and Nearby genre start a Tag station:
 
 | Card | Seed (from the user's charts, `suggestArtists` / `suggestGenres`), drawn without replacement | Station |
 |---|---|---|
@@ -255,9 +261,10 @@ A row under Home's first shelf (one `LFM-RADIO` line in `HomeScreen.kt`) with th
 | **Rediscover** | ≥ 20 all-time plays and absent from the 3-month and 7-day charts, ∝ plays | song radio's α and τ, `d` = 0.3 (mostly familiar) |
 | **Random** | uniform over the all-time top 500 | song radio's settings |
 | **Genre** | uniform over the user's top 12 genres (§2) | Tag, song radio's settings |
+| **Nearby genre** | uniform over the up to 12 nearby genres (§2) | Tag, song radio's settings |
 
 - No artist appears twice on the panel, and a re-roll passes over the previous panel's artists and genres while others remain. A kind whose chart has too few fitting artists shows fewer cards. If the genres can't be worked out, the panel shows the artist cards only.
-- Charts: `user.getTopArtists` for 7day, 3month and overall, 1000 each (one page), through the shared client (rate limiter and cache). If any chart fails the old picks stay up: partial charts could offer last week's artist as "not played lately".
+- Charts: `user.getTopArtists` for 7day, 3month and overall, 1000 each (one page), through the shared client (rate limiter and cache). If any chart fails the old picks stay up: partial charts could offer last week's artist as "not played lately". Nearby genres also read the rest of the library (§4.4), the same pages the stations read.
 - Picks are saved with a timestamp (`lfm_radio_home`) and re-rolled when Home shows them more than 12 hours old, or by the refresh button. No background job.
 - Artist photos come from YouTube Music's artist search (the nine run in parallel), only when a result's name matches the artist's; otherwise the card shows an icon.
 - Hidden without a key or a Last.fm login.
@@ -384,6 +391,7 @@ This is not part of the radio, but it ships in the same fork. Every song that up
 | 2026-12-14 | 8.4 | Tag station (§2):<br>• `tag.getTopArtists` seeds, no graph expansion; `artist.getTopTags` gives the user's genres.<br>• Picker Tag chip with genre chips; Home Genre card; `previewStation --station tag --tag <t>` also prints the genres.<br>• 98 jvmTests, incl. stays-on-tag, new share at d = 0.3/0.7, α monotone, unknown tag ends empty, quick start.<br>• Live preview ("shoegaze", d 0.5): 53 % new, evenness 1.00, 0 spacing violations; cold expansion 76 s, first track within seconds.<br>**Open:** look in the app. |
 | 2026-12-14 | 8.4 | Home panel: three cards per kind (12 in all), grouped by kind; photo searches run in parallel. Panels saved in the old one-per-kind format fail to decode and are re-rolled on the next Home visit. 99 jvmTests. |
 | 2026-12-14 | 8.4 | First phone run: Discovery at high d opened with a top artist and repeated an artist within 10 tracks; at d = 1 with τ = 2 it found nothing to play. Cause: the warm-up, which the preview hides because it waits for the full expansion.<br>• **Fix (engine):** whole-library chart for known/new (§4.4); Discovery cold start with a few neighbours (§4.8); slot draws kept across waits, no relaxed spacing or out-of-draws ending while the pool grows (§4.6).<br>• 104 jvmTests, incl. warm-up tests that draw like the app on a library where most nearby artists are lightly played: opener new share ≈ d, 0 spacing violations in the first 30 at d = 0.9, d = 1 starts within 3 s with 2 in 3 matches failing. All three failed before the fix.<br>• Live preview, Discovery: pool 0 known / 300 new at d = 1 (was 241 / 59), 60 / 240 at d = 0.8; 0 spacing violations.<br>**Open:** recheck on the phone. |
+| 2026-12-14 | 8.4 | Nearby genres (§2, §5.1): `nearbyArtists` m(n) and `nearbyGenres` h(t) beside `topGenres` (one shared tag ranking), `nearbyGenresOf` in the session layer, `LastfmRadioQueue.nearbyGenres` and `RadioSuggestions.nearby`. Picker: a Nearby genres chip row under the user's genres; Home: a Nearby genre row (×3, `ArrowOutward` icon). `previewStation --station tag` prints them too.<br>• 107 jvmTests (+3: m(n) ranking and unplayed-only, own genres left out in any spelling, adjacent arcs on the synthetic ring).<br>• Live: 11 nearby genres, none of the user's own; mostly adjacent subgenres, plus a few broad parents (e.g. "rock").<br>**Open:** look in the app; a panel saved before this has no Nearby row until it re-rolls (12 h or the refresh button). |
 
 ## 11. Open questions
 
