@@ -257,7 +257,7 @@ A row under Home's first shelf (one `LFM-RADIO` line in `HomeScreen.kt`) with th
 
 | Card | Seed (from the user's charts, `suggestArtists` / `suggestGenres`), drawn without replacement | Station |
 |---|---|---|
-| **Recent** | top 10 of the 7-day chart, ∝ plays | song radio's settings |
+| **Recent** | top 100 of the 3-month chart, ∝ √plays (wide and flat, so a few artists on heavy rotation don't fill every panel) | song radio's settings |
 | **Rediscover** | ≥ 20 all-time plays and absent from the 3-month and 7-day charts, ∝ plays | song radio's α and τ, `d` = 0.3 (mostly familiar) |
 | **Random** | uniform over the all-time top 500 | song radio's settings |
 | **Genre** | uniform over the user's top 12 genres (§2) | Tag, song radio's settings |

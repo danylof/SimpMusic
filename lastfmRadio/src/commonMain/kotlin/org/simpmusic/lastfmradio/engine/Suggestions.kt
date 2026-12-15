@@ -1,6 +1,7 @@
 package org.simpmusic.lastfmradio.engine
 
 import kotlinx.serialization.Serializable
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
@@ -9,7 +10,7 @@ import kotlin.random.Random
  */
 @Serializable
 data class RadioSuggestions(
-    /** Among the user's top artists of the last 7 days. */
+    /** Among the user's top artists of the last 3 months. */
     val recent: List<String> = emptyList(),
     /** Played a lot overall, but not once in the last 3 months. */
     val rediscover: List<String> = emptyList(),
@@ -27,7 +28,7 @@ data class RadioSuggestions(
  * Picks the Home panel's artists from three of the user's charts, [RadioTuning.suggestPerKind] of each
  * kind, drawn without replacement:
  *
- * - **Recent:** from the top [RadioTuning.suggestRecentPool] of [week], ∝ plays.
+ * - **Recent:** from the top [RadioTuning.suggestRecentPool] of [quarter], ∝ √plays.
  * - **Rediscover:** artists in [overall] with at least [RadioTuning.suggestRediscoverMinPlays] plays
  *   who appear in neither [quarter] nor [week], ∝ plays, so long-time favourites come up first.
  * - **Random:** uniform over the top [RadioTuning.suggestRandomPool] of [overall].
@@ -60,7 +61,7 @@ fun Random.suggestArtists(
         weight: (ArtistPlays) -> Double,
     ): List<String> = List(tuning.suggestPerKind) { pick(candidates, weight) }.filterNotNull()
 
-    val recent = pickSome(week.take(tuning.suggestRecentPool)) { it.plays.toDouble() }
+    val recent = pickSome(quarter.take(tuning.suggestRecentPool)) { sqrt(it.plays.toDouble()) }
     // The week too: a chart page can cut off the quarter's long tail, but never this week's artists.
     val playedLately = (quarter + week).mapTo(HashSet()) { ArtistKey.of(it.name) }
     val forgotten = overall.filter { it.plays >= tuning.suggestRediscoverMinPlays && ArtistKey.of(it.name) !in playedLately }
