@@ -76,6 +76,7 @@ core/data    (handlers' loadMore branch, YT matcher impl,
   | Method | Used for |
   |---|---|
   | `user.getTopArtists` (periods `7day`, `1month`, `6month`, `overall`) | taste profile |
+  | `user.getTopArtists` (`overall`, 1000 per page, ≤ 10 pages) | my whole library, for known/new (§4.4) |
   | `user.getTopTracks` (`overall`, up to ~1000) | my per-track play counts (deep-cut weighting) |
   | `user.getRecentTracks` | exclude recently played |
   | `user.getLovedTracks` | Mix seeds, boosts |
@@ -178,6 +179,7 @@ L_ref = median listeners of MY top-50 artists      α ∈ [0, 0.6], default 0.25
 ### 4.4 Known vs new, and artist sampling
 
 - **Known** = `userplaycount > 0` (from `artist.getInfo` with `username`) or present in my top-artists lists.
+  - *As built (8.4):* the session also reads my whole all-time chart (`libraryChartLimit` = 1000 per page, ≤ 10 pages): page 1 at the cold start, the rest when the expansion starts. The pre-cut splits its budget between known and new by `d`, and it can only tell them apart by what it already knows. With the top-200 charts alone, a live Discovery run at d = 1 spent 241 of its 300 "new" slots on artists I had played once or twice, and its new pool was 59. With the whole library it was 300.
 - Each slot is drawn from the **new** pool with probability `d` and from the **known** pool otherwise (d from the station preset, adjustable with a slider).
 - Within a pool, sample an artist with probability ∝ `s'(c)^(1/τ)`. The **Variety** slider maps to temperature `τ ∈ [0.5, 2]`, default 1. Higher τ is flatter and more varied.
 
@@ -199,6 +201,7 @@ Exclusions: anything I scrobbled in the last 7 days (`user.getRecentTracks`), an
 - At most 1 track per artist per batch.
 - Library and Mix: no more than 2 "new" tracks in a row.
 - If constraints can't be met (tiny pool), relax them in this order: artist spacing 12 → 6, then refill the pool with more expansion. Never stall the queue.
+- *As built (8.4):* relaxing waits for the expansion to finish. Before then a slot that can't be filled waits for the pool to grow, so only the tracks queued ahead wait, never the one playing. A slot's known/new draw is made once and kept until the slot is filled. Drawing again on every wait favoured the known pool, which is ready first, and put top artists into the first minutes of Discovery.
 
 ### 4.7 Session feedback
 
@@ -218,6 +221,11 @@ A full expansion costs about 60–80 API calls, which is 15–20 s at 4 req/s. T
 2. Run the full profile and expansion in the background. Batches draw from whatever is ready (cached graph data counts) and widen as expansion completes.
 
 Targets: first track ≤ 3 s with a warm cache, ≤ 6 s cold.
+
+*As built (8.4):*
+- **Discovery:** the cold start also expands 4 seeds (`coldStartSeeds`) and fetches `artist.getInfo` for the best 8 candidates, without L_ref, so α is neutral until the expansion. The opener is then new with probability d. Before, it was always one of my top artists, since the chart was all that was ready. This costs ~12 more requests on a cold cache and none on a warm one.
+- **All stations:** page 1 of the library chart (§4.4) loads in parallel with the scrobbles and the chart.
+- **First batch:** if every draw fails while the pool is still growing (obscure artists with no YouTube Music match), the batch waits for more artists instead of ending the station.
 
 ---
 
@@ -375,6 +383,7 @@ This is not part of the radio, but it ships in the same fork. Every song that up
 | 2026-12-14 | 8.4 | Home panel (§5.1): Recent, Rediscover and Random cards from the user's charts, re-rolled every 12 hours. `suggestArtists` with 5 property tests (86 jvmTests). **Open:** look on desktop and tablet. |
 | 2026-12-14 | 8.4 | Tag station (§2):<br>• `tag.getTopArtists` seeds, no graph expansion; `artist.getTopTags` gives the user's genres.<br>• Picker Tag chip with genre chips; Home Genre card; `previewStation --station tag --tag <t>` also prints the genres.<br>• 98 jvmTests, incl. stays-on-tag, new share at d = 0.3/0.7, α monotone, unknown tag ends empty, quick start.<br>• Live preview ("shoegaze", d 0.5): 53 % new, evenness 1.00, 0 spacing violations; cold expansion 76 s, first track within seconds.<br>**Open:** look in the app. |
 | 2026-12-14 | 8.4 | Home panel: three cards per kind (12 in all), grouped by kind; photo searches run in parallel. Panels saved in the old one-per-kind format fail to decode and are re-rolled on the next Home visit. 99 jvmTests. |
+| 2026-12-14 | 8.4 | First phone run: Discovery at high d opened with a top artist and repeated an artist within 10 tracks; at d = 1 with τ = 2 it found nothing to play. Cause: the warm-up, which the preview hides because it waits for the full expansion.<br>• **Fix (engine):** whole-library chart for known/new (§4.4); Discovery cold start with a few neighbours (§4.8); slot draws kept across waits, no relaxed spacing or out-of-draws ending while the pool grows (§4.6).<br>• 104 jvmTests, incl. warm-up tests that draw like the app on a library where most nearby artists are lightly played: opener new share ≈ d, 0 spacing violations in the first 30 at d = 0.9, d = 1 starts within 3 s with 2 in 3 matches failing. All three failed before the fix.<br>• Live preview, Discovery: pool 0 known / 300 new at d = 1 (was 241 / 59), 60 / 240 at d = 0.8; 0 spacing violations.<br>**Open:** recheck on the phone. |
 
 ## 11. Open questions
 

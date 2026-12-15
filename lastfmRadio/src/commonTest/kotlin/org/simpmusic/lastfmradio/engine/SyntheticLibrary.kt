@@ -25,6 +25,10 @@ class SyntheticLibrary(
     private val tracksPerArtist: Int = 50,
     /** Simulated latency per call, in virtual time under runTest. */
     private val callDelay: Duration = Duration.ZERO,
+    /** Artists outside the profile that the user has played a little (see [lightlyPlayed]). */
+    lightlyPlayedCount: Int = 40,
+    /** How many of those appear in the all-time chart when it's read past [DEEP_CHART_START]. */
+    chartedLightly: Int = 20,
 ) : RadioDataSource {
     private val random = Random(seed)
     private val graphSeed = seed
@@ -46,8 +50,15 @@ class SyntheticLibrary(
     private val overallPlays: Map<Int, Long> =
         profile.withIndex().associate { (rank, artist) -> artist to (3000.0 / (rank + 1.0).pow(0.9)).roundToLong() + 5 }
 
-    /** Artists outside the charts the user has still played a little (known only via artist.getInfo). */
-    val lightlyPlayed: Set<Int> = ((0 until universeSize).toSet() - profile.toSet()).shuffled(random).take(40).toSet()
+    /**
+     * Artists outside the profile the user has still played a little. The first [chartedLightly] sit
+     * below rank [DEEP_CHART_START] of the all-time chart, so only a deep chart request sees them; the
+     * rest are further down still and known only via artist.getInfo.
+     */
+    val lightlyPlayed: Set<Int> =
+        ((0 until universeSize).toSet() - profile.toSet()).shuffled(random).take(lightlyPlayedCount).toSet()
+
+    private val deepChart: List<ArtistPlays> = lightlyPlayed.take(chartedLightly).map { ArtistPlays(name(it), 2) }
 
     /** Recent scrobbles: the top three tracks of the ten heaviest artists, some as remaster variants. */
     val recent: List<TrackRef> =
@@ -103,11 +114,26 @@ class SyntheticLibrary(
                 LastfmPeriod.HALF_YEAR -> 50 to 2.0
                 else -> profile.size to 1.0
             }
-        return profile
-            .take(share)
-            .map { ArtistPlays(name(it), (overallPlays.getValue(it) / divisor).roundToLong().coerceAtLeast(1)) }
-            .sortedByDescending { it.plays }
-            .take(limit)
+        val top =
+            profile
+                .take(share)
+                .map { ArtistPlays(name(it), (overallPlays.getValue(it) / divisor).roundToLong().coerceAtLeast(1)) }
+                .sortedByDescending { it.plays }
+        // Ranks between the profile and DEEP_CHART_START belong to artists outside this universe.
+        val deep = if (period == LastfmPeriod.OVERALL && limit > DEEP_CHART_START) deepChart.take(limit - DEEP_CHART_START) else emptyList()
+        return (top + deep).take(limit)
+    }
+
+    /** Page 1 is the all-time chart at [pageSize]; every lightly played artist not on it is on page 2. */
+    override suspend fun libraryArtists(
+        pageSize: Int,
+        maxPages: Int,
+    ): List<ArtistPlays> {
+        val first = topArtists(LastfmPeriod.OVERALL, pageSize)
+        if (maxPages < 2) return first
+        record("topArtists")
+        val listed = first.mapTo(HashSet()) { it.name }
+        return first + lightlyPlayed.map(::name).filter { it !in listed }.map { ArtistPlays(it, 1) }
     }
 
     override suspend fun topTracks(limit: Int): List<TrackPlays> {
@@ -189,5 +215,8 @@ class SyntheticLibrary(
     companion object {
         const val TAG_SPAN = 100
         const val JUNK_TAG = "seen live"
+
+        /** The all-time chart rank where the lightly played artists start (the session's charts read 200). */
+        const val DEEP_CHART_START = 200
     }
 }

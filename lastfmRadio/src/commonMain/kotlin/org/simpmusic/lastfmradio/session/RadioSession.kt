@@ -107,6 +107,12 @@ class RadioSession(
     private val charts = mutableMapOf<LastfmPeriod, List<ArtistPlays>>()
     private var loved: List<TrackRef> = emptyList()
     private var profile = TasteProfile.EMPTY
+
+    /** The user's plays per artist from the deep all-time chart ([RadioTuning.libraryChartLimit]). */
+    private val libraryPlays = mutableMapOf<ArtistKey, Long>()
+
+    /** What known/new and the pre-cut go by: the profile's plays and [libraryPlays] together. */
+    private var knownPlays: Map<ArtistKey, Long> = emptyMap()
     private var seedWeights: Map<ArtistKey, Double> = emptyMap()
     private val names = mutableMapOf<ArtistKey, String>()
     private val firstHop = linkedMapOf<ArtistKey, List<SimilarArtist>>()
@@ -126,6 +132,12 @@ class RadioSession(
     private val failedMatches = mutableSetOf<TrackKey>()
     private val exhausted = mutableSetOf<ArtistKey>()
     private val trackLists = mutableMapOf<ArtistKey, List<CatalogTrack>>()
+
+    /**
+     * The open slot's rules. A slot's pool is drawn once and kept until the slot is filled, across
+     * waits and calls: drawing again whenever one pool isn't ready yet would favour the pool that is.
+     */
+    private var pendingRules: List<SlotRule>? = null
 
     // Runs after the fields above (Kotlin runs initialisers and init blocks in source order). A
     // rebuilt station keeps its spacing and never replays a track it already handed out.
@@ -164,14 +176,19 @@ class RadioSession(
             while (batch.size < size) {
                 val current = snapshot.value
                 val batchArtists = batch.mapTo(HashSet()) { it.pick.artistKey }
-                when (val slot = fillSlot(current, batchArtists, lastResort, resolve)) {
+                val rules =
+                    pendingRules ?: drawRandom.slotRules(station, history.map { it.familiarity }, tuning).also { pendingRules = it }
+                when (val slot = fillSlot(current, rules, batchArtists, lastResort, resolve)) {
                     is SlotResult.Picked -> {
                         batch += ResolvedPick(slot.pick, slot.match)
                         history += slot.pick
                         playedTracks += slot.pick.trackKey
+                        pendingRules = null
                         lastResort = false
                     }
-                    SlotResult.OutOfDraws -> break
+                    // Every draw failed (no tracks or no match). With nothing to hand over yet and the
+                    // pool still growing, wait for more artists rather than end the station.
+                    SlotResult.OutOfDraws -> if (batch.isEmpty() && !current.complete) awaitNewerThan(current.version) else break
                     SlotResult.NoCandidates ->
                         when {
                             // Expansion still running: hand over what we have, or wait for the next snapshot.
@@ -237,18 +254,19 @@ class RadioSession(
 
     private suspend fun <M : Any> fillSlot(
         current: Snapshot,
+        allRules: List<SlotRule>,
         batchArtists: Set<ArtistKey>,
         lastResort: Boolean,
         resolve: suspend (RadioPick) -> M?,
     ): SlotResult<M> {
-        val allRules = drawRandom.slotRules(station, history.map { it.familiarity }, tuning)
         val rules =
             when {
                 lastResort -> allRules.map { it.pool }.distinct().map { SlotRule(it, spacing = 0) }
                 current.complete || history.isEmpty() -> allRules
-                // While expansion runs, the other pool may just not be ready yet: falling back to it would
-                // skew the known/new balance, so only the very first track (play immediately, §4.8) may.
-                else -> allRules.filter { it.pool == allRules.first().pool }
+                // While expansion runs the pool is still growing, so a slot waits for its own pool at full
+                // spacing rather than bending the rules: the other pool would skew the known/new balance and
+                // a shorter spacing would repeat artists. Only the very first track may (play immediately, §4.8).
+                else -> allRules.filter { it.pool == allRules.first().pool && it.spacing == tuning.artistSpacing }
             }
         val recentArtists = history.takeLast(tuning.artistSpacing).map { it.artistKey }
         val multipliers = feedback.value
@@ -321,8 +339,9 @@ class RadioSession(
     // ---- Expansion ----
 
     /**
-     * Cold start (§4.8): one chart and the latest scrobbles, enough to draw the first track, then the
-     * full expansion continues in the background.
+     * Cold start (§4.8): the latest scrobbles, the deep library chart and the station's first data
+     * (one chart; Discovery also a few neighbours), enough to draw the first track. The full expansion
+     * then continues in the background.
      */
     private suspend fun ensureStarted() {
         // Every draw after the first returns here. (They used to take expandMutex instead, which made
@@ -351,7 +370,16 @@ class RadioSession(
     }
 
     private suspend fun coldStart() {
-        source.recentTracks(recentSince(), maxPages = 1)?.let { addRecent(it) }
+        val chartSeeded = station.kind == StationKind.LIBRARY || station.kind == StationKind.MIX || station.kind == StationKind.DISCOVERY
+        coroutineScope {
+            val recent = async { source.recentTracks(recentSince(), maxPages = 1) }
+            val library = async { source.topArtists(LastfmPeriod.OVERALL, tuning.libraryChartLimit) }
+            val chart = async { if (chartSeeded) source.topArtists(COLD_START_PERIOD, tuning.topArtistsPerPeriod) else null }
+            recent.await()?.let { addRecent(it) }
+            library.await()?.let { addLibrary(it) }
+            chart.await()?.let { charts[COLD_START_PERIOD] = it }
+        }
+        rebuildProfile()
         when (station.kind) {
             StationKind.SIMILAR_ARTIST -> {
                 val seed = requireNotNull(station.seedArtist)
@@ -366,10 +394,13 @@ class RadioSession(
                 // An artist is drawable once its familiarity is known: info for the strongest few first.
                 fetchStats(budget = tuning.fetchChunk)
             }
-            StationKind.LIBRARY, StationKind.MIX, StationKind.DISCOVERY -> {
-                source.topArtists(COLD_START_PERIOD, tuning.topArtistsPerPeriod)?.let { charts[COLD_START_PERIOD] = it }
-                rebuildProfile()
+            StationKind.DISCOVERY -> {
+                // The opener is new with probability d like any slot, so a few neighbours come first, and
+                // listener counts for the strongest. L_ref waits for the expansion; until then α is neutral.
+                fetchSimilar(expandRandom.pickSeeds(seedWeights, tuning.coldStartSeeds, firstHop.keys), firstHop)
+                fetchStats(budget = tuning.fetchChunk, withReference = false)
             }
+            StationKind.LIBRARY, StationKind.MIX -> Unit
         }
         publish()
     }
@@ -384,8 +415,10 @@ class RadioSession(
             val recentCall = async { source.recentTracks(since, tuning.recentTracksMaxPages) }
             val topTracksCall = async { if (station.kind == StationKind.LIBRARY) source.topTracks(tuning.userTopTracksLimit) else null }
             val lovedCall = async { if (station.kind == StationKind.MIX) source.lovedTracks(tuning.lovedTracksLimit) else null }
+            val libraryCall = async { source.libraryArtists(tuning.libraryChartLimit, tuning.libraryChartPages) }
 
             for ((period, chart) in chartCalls.awaitAll()) if (chart != null) charts[period] = chart
+            libraryCall.await()?.let { addLibrary(it) }
             recentCall.await()?.let { addRecent(it) }
             topTracksCall.await()?.forEach { myTrackPlays[TrackKey.of(it.artist, it.title)] = it.plays }
             lovedCall.await()?.let { tracks ->
@@ -443,8 +476,12 @@ class RadioSession(
     }
 
     /** Listener counts and the user's plays: the pre-cut pool first, then the artists behind L_ref. */
-    private suspend fun fetchStats(budget: Int = precutBudget()) {
-        val wanted = (precutKeys(currentScores(), budget) + referenceKeys()).distinct().filter { it !in statsRequested }
+    private suspend fun fetchStats(
+        budget: Int = precutBudget(),
+        withReference: Boolean = true,
+    ) {
+        val reference = if (withReference) referenceKeys() else emptyList()
+        val wanted = (precutKeys(currentScores(), budget) + reference).distinct().filter { it !in statsRequested }
         fetchInChunks(wanted, { source.artistStats(nameOf(it)) }) { key, info ->
             statsRequested += key
             if (info != null) stats[key] = info
@@ -466,6 +503,7 @@ class RadioSession(
     private fun rebuildProfile() {
         profile = buildProfile(charts, tuning.periodWeights)
         for ((key, name) in profile.names) names.getOrPut(key) { name }
+        knownPlays = HashMap(libraryPlays).apply { for ((key, plays) in profile.plays) this[key] = maxOf(this[key] ?: 0L, plays) }
         seedWeights =
             when (station.kind) {
                 StationKind.LIBRARY, StationKind.DISCOVERY -> profile.weights
@@ -489,6 +527,14 @@ class RadioSession(
         seedWeights = tagSeedWeights(artists, tuning.tagRankExponent)
     }
 
+    private fun addLibrary(artists: List<ArtistPlays>) {
+        for (artist in artists) {
+            if (artist.plays <= 0) continue
+            val key = ArtistKey.of(artist.name)
+            libraryPlays[key] = maxOf(libraryPlays[key] ?: 0L, artist.plays)
+        }
+    }
+
     private fun addRecent(tracks: List<TrackRef>) {
         for (track in tracks) recentScrobbles += TrackKey.of(track.artist, track.title)
     }
@@ -503,7 +549,7 @@ class RadioSession(
     private fun precutKeys(
         scores: Map<ArtistKey, Double>,
         budget: Int = precutBudget(),
-    ) = precut(scores, profile.plays, tuning.knownMinPlays, budget, station.newShare)
+    ) = precut(scores, knownPlays, tuning.knownMinPlays, budget, station.newShare)
 
     /** The pre-cut grows with each refill round (§4.6). */
     private fun precutBudget() = tuning.popularityPrecut * (rounds + 1)
@@ -516,7 +562,7 @@ class RadioSession(
     private fun publish(complete: Boolean = false) {
         val scores = currentScores()
         val reference = referenceListeners(referenceKeys().mapNotNull { stats[it]?.listeners })
-        val pool = buildPool(precutKeys(scores), scores, profile.plays, stats, names, reference, station.popularityAlpha, tuning)
+        val pool = buildPool(precutKeys(scores), scores, knownPlays, stats, names, reference, station.popularityAlpha, tuning)
         snapshot.value =
             Snapshot(
                 version = snapshot.value.version + 1,

@@ -16,6 +16,16 @@ interface RadioDataSource {
         limit: Int,
     ): List<ArtistPlays>?
 
+    /**
+     * Every artist the user has scrobbled, with all-time plays: the all-time chart read [pageSize]
+     * per request, at most [maxPages] requests. For telling known artists from new (§4.4). Null if
+     * the first page failed; a later page that fails is left out.
+     */
+    suspend fun libraryArtists(
+        pageSize: Int,
+        maxPages: Int,
+    ): List<ArtistPlays>?
+
     /** The user's all-time top tracks with play counts (Library's deep-cut weighting). */
     suspend fun topTracks(limit: Int): List<TrackPlays>?
 

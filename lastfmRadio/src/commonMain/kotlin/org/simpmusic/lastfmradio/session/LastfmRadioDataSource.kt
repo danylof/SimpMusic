@@ -1,5 +1,8 @@
 package org.simpmusic.lastfmradio.session
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.simpmusic.lastfmradio.api.LastfmPeriod
 import org.simpmusic.lastfmradio.api.LastfmReadClient
 import org.simpmusic.lastfmradio.api.getOrNull
@@ -32,6 +35,21 @@ class LastfmRadioDataSource(
             .getOrNull()
             ?.items
             ?.map { ArtistPlays(it.name, it.playcount ?: 0L) }
+
+    override suspend fun libraryArtists(
+        pageSize: Int,
+        maxPages: Int,
+    ): List<ArtistPlays>? {
+        // Page 1 is the same request as topArtists(OVERALL, pageSize), so it's usually cached.
+        val first = client.userTopArtists(user, LastfmPeriod.OVERALL, pageSize).getOrNull() ?: return null
+        val rest =
+            coroutineScope {
+                (2..minOf(first.totalPages, maxPages)).map { page ->
+                    async { client.userTopArtists(user, LastfmPeriod.OVERALL, pageSize, page).getOrNull()?.items.orEmpty() }
+                }.awaitAll()
+            }
+        return (first.items + rest.flatten()).map { ArtistPlays(it.name, it.playcount ?: 0L) }
+    }
 
     override suspend fun topTracks(limit: Int): List<TrackPlays>? =
         client
