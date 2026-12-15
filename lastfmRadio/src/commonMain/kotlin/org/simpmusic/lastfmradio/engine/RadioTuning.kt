@@ -119,8 +119,11 @@ data class RadioTuning(
     val suggestPerKind: Int = 3,
     /** Artists fetched per chart for the panel: 1000 is one page, enough to tell "not in 3 months". */
     val suggestChartLimit: Int = 1000,
-    /** Recent: drawn ∝ plays from this many of the 7-day chart's top artists. */
-    val suggestRecentPool: Int = 10,
+    /**
+     * Recent: drawn ∝ √plays from this many of the 3-month chart's top artists. Wide and flat, so a
+     * few artists on heavy rotation don't fill every panel.
+     */
+    val suggestRecentPool: Int = 100,
     /** Rediscover: all-time plays an artist needs to count as one the user played a lot. */
     val suggestRediscoverMinPlays: Long = 20,
     /** Random: drawn uniformly from this many of the all-time top artists. */
