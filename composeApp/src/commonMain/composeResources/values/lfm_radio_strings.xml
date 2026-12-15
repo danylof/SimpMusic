@@ -28,6 +28,17 @@
     <string name="lfm_radio_nearby_loading">Finding genres next to yours…</string>
     <string name="lfm_radio_need_tag">Enter a tag, or pick one of your genres</string>
     <string name="lfm_radio_tag_nothing">Nothing playable for this tag. Check the spelling, or try a broader one.</string>
+    <string name="lfm_radio_released">Released</string>
+    <string name="lfm_radio_released_hint">Checks each artist's releases on YouTube Music, so the first start takes longer.</string>
+    <string name="lfm_radio_released_nothing">Nothing from those years could be confirmed for this station. Try a wider range, or Any.</string>
+    <string name="lfm_released_any">Any</string>
+    <string name="lfm_released_recent">Last 2 years</string>
+    <string name="lfm_released_2020s">2020s</string>
+    <string name="lfm_released_2010s">2010s</string>
+    <string name="lfm_released_2000s">2000s</string>
+    <string name="lfm_released_1990s">1990s</string>
+    <string name="lfm_released_1980s">1980s</string>
+    <string name="lfm_released_earlier">Before 1980</string>
     <string name="lfm_radio_familiar">Familiar</string>
     <string name="lfm_radio_new">New</string>
     <string name="lfm_radio_popular">Popular</string>
@@ -59,4 +70,6 @@
     <string name="lfm_home_genre_reason">One of your genres</string>
     <string name="lfm_home_nearby">Nearby genre</string>
     <string name="lfm_home_nearby_reason">Next to your genres</string>
+    <string name="lfm_home_fresh">New releases</string>
+    <string name="lfm_home_fresh_reason">Out this year or last</string>
 </resources>

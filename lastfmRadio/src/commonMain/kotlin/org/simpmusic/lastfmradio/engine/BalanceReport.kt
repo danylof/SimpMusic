@@ -1,5 +1,6 @@
 package org.simpmusic.lastfmradio.engine
 
+import org.simpmusic.lastfmradio.match.MatchCandidate
 import kotlin.math.ln
 
 /** One track chosen by the engine, before it is matched to YouTube Music. */
@@ -14,6 +15,8 @@ data class RadioPick(
     /** s'(c) of the artist when it was drawn. */
     val score: Double,
     val listeners: Long?,
+    /** The catalogue track itself, when the station plays releases (Released filter): skip matching. */
+    val match: MatchCandidate? = null,
 )
 
 /** The preview tool's balance metrics (SPEC §6.2). */

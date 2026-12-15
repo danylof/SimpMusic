@@ -15,6 +15,9 @@ data class SlotRule(
  * - Library and Mix: after [RadioTuning.maxConsecutiveNew] new tracks in a row, the slot is known.
  * - When the preferred pool can't fill the slot, relax artist spacing 12 → 6 first. Only then fall
  *   back to the other pool, which is never allowed at d = 0 (Library stays 100 % known) or d = 1.
+ * - With the Released filter on, the other pool comes before relaxed spacing instead: the filter
+ *   leaves small pools (a decade's known artists in one genre can be a handful), and there the
+ *   old order would trade variety for the known/new balance on every few slots.
  *
  * [recent] is the familiarity of the tracks already queued, oldest first.
  */
@@ -41,7 +44,11 @@ fun Random.slotRules(
         } else {
             listOf(preferred, if (preferred == Familiarity.NEW) Familiarity.KNOWN else Familiarity.NEW)
         }
-    return pools.flatMap { pool -> spacings.map { SlotRule(pool, it) } }
+    return if (station.released == Released.ANY) {
+        pools.flatMap { pool -> spacings.map { SlotRule(pool, it) } }
+    } else {
+        spacings.flatMap { spacing -> pools.map { SlotRule(it, spacing) } }
+    }
 }
 
 /** True when [artist] isn't among the last [spacing] entries of [history] (oldest first). */

@@ -211,6 +211,17 @@ class EngineFunctionsTest {
     }
 
     @Test
+    fun withTheReleasedFilterTheOtherPoolComesBeforeRelaxedSpacing() {
+        val station = StationConfig(StationKind.TAG, seedTag = "shoegaze", released = Released.RECENT)
+        val rules = Random(3).slotRules(station, emptyList(), tuning)
+        assertEquals(listOf(12, 12, 6, 6), rules.map { it.spacing })
+        assertNotEquals(rules[0].pool, rules[1].pool)
+        // d = 0 or 1 still never crosses pools.
+        val library = Random(3).slotRules(StationConfig(StationKind.LIBRARY, released = Released.Y1990S), emptyList(), tuning)
+        assertEquals(listOf(SlotRule(Familiarity.KNOWN, 12), SlotRule(Familiarity.KNOWN, 6)), library)
+    }
+
+    @Test
     fun spacingLooksBackExactlyTheWindow() {
         val history = listOf(a, b, c, d)
         assertTrue(!isSpaced(a, history, 4))

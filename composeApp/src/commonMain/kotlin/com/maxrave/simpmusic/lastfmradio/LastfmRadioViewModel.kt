@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.simpmusic.lastfmradio.engine.Released
 import org.simpmusic.lastfmradio.engine.StationConfig
 import org.simpmusic.lastfmradio.engine.StationKind
 import kotlin.math.roundToInt
@@ -26,12 +27,13 @@ import kotlin.math.roundToInt
 /** DataStore key of the picker's settings: last station, sliders per station, last seed artist. */
 private const val PREFS_KEY = "lfm_radio_picker"
 
-/** The three sliders of one station (SPEC §5). */
+/** The three sliders of one station (SPEC §5), and its Released filter (§2). */
 @Serializable
 data class StationTuning(
     val newShare: Double,
     val popularityAlpha: Double,
     val temperature: Double,
+    val released: Released = Released.ANY,
 ) {
     /** False for a stored value from an older range; callers drop it rather than crash a station start. */
     val isValid: Boolean
@@ -143,7 +145,10 @@ class LastfmRadioViewModel(
 
     fun setTemperature(value: Float) = tune { it.copy(temperature = value.rounded()) }
 
-    fun resetTuning() = tune { StationTuning.defaults(_state.value.kind) }
+    fun setReleased(value: Released) = tune { it.copy(released = value) }
+
+    // The sliders only: the Released filter is a choice of music, not a setting to fall back from.
+    fun resetTuning() = tune { StationTuning.defaults(_state.value.kind).copy(released = it.released) }
 
     fun play() {
         val state = _state.value
@@ -167,6 +172,7 @@ class LastfmRadioViewModel(
                 temperature = tuning.temperature,
                 seedArtist = seed.takeIf { state.kind == StationKind.SIMILAR_ARTIST },
                 seedTag = tag.takeIf { state.kind == StationKind.TAG },
+                released = if (state.kind.hasReleasedFilter) tuning.released else Released.ANY,
             )
         _state.update { it.copy(starting = true, problem = null) }
         viewModelScope.launch { save(state) }
@@ -213,3 +219,9 @@ class LastfmRadioViewModel(
 
 /** Slider values are kept to two decimals, so stored settings stay readable. */
 internal fun Float.rounded(): Double = (this * 100).roundToInt() / 100.0
+
+/**
+ * Whether the picker offers the Released filter. Not on Library: it plays the user's own artists,
+ * and checking a whole library against the catalogue costs more than it's worth for now.
+ */
+internal val StationKind.hasReleasedFilter: Boolean get() = this != StationKind.LIBRARY

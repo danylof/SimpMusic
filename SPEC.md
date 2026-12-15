@@ -37,7 +37,7 @@ These mirror the old Last.fm station types. Every station uses the same engine; 
 | **Discovery** | my top artists, 2-hop graph | ~0.8 | artists I've never scrobbled, reached through my neighbourhood |
 | **Similar to *artist*** | one artist (+ its neighbours) | user slider | old "Similar Artists Radio"; my profile only filters out recently played tracks |
 | **Song radio** | a song (played first) + its first credited artist and neighbours | 0.7 (Settings) | Similar-to with its own defaults (α 0.4, τ 1.5) for discovery; started from a song's menu, tuned once in Settings → Last.fm |
-| **Tag** | the tag's top 500 artists (`tag.getTopArtists`), k-th weighted k^(−ρ), ρ = 0.5 | 0.5 | stays on genre: no similar-artist expansion. Typed, picked from the user's genres or nearby genres, or started from a Home Genre or Nearby genre card |
+| **Tag** | the tag's top 500 artists (`tag.getTopArtists`), k-th weighted k^(−ρ), ρ = 0.5 | 0.5 | stays on genre: no similar-artist expansion. Typed, picked from the user's genres or nearby genres, or started from a Home Genre, New releases or Nearby genre card |
 
 **The user's genres.** The tags of the user's top 30 all-time artists (`artist.getTopTags`), scored g(t) = Σ_a plays(a)^η · c(a, t)/100 with η = 0.5 and c ∈ [0, 100] Last.fm's tag strength. Tags below 10, held by fewer than 2 of the artists, naming the artist, or on a stoplist of non-genres ("seen live", "favorites", "female vocalists", …) are dropped. "Post-Rock", "post rock" and "postrock" count as one. The top 12 are offered, shown in lower case.
 
@@ -46,6 +46,15 @@ These mirror the old Last.fm station types. Every station uses the same engine; 
 - Their tags are scored h(t) = Σ_n m(n) · c(n, t)/100, with the same filters as the user's genres. Any of the user's 12 genres is left out, and up to 12 are offered.
 - Cost on a cold cache is ~60 requests, mostly the stations' own cached `artist.getSimilar` calls, then a month of cache.
 - Shown as a second chip row (Nearby genres) under the user's genres in the picker, and as the Home panel's Nearby genre cards (§5.1).
+
+**Released.** A filter on every station but Library: Any · Last 2 years (this year and last) · 2020s · 2010s · 2000s · 1990s · 1980s · Before 1980. Last.fm has no usable release years, so they come from YouTube Music through a `ReleaseCatalog` interface in `:lastfmRadio`, implemented in `core/data` (`YouTubeReleaseCatalog`):
+- **Admission.** An artist becomes drawable only once its YouTube Music page is verified and has a release in range. Verified means the same name by the matcher's rules (§3.3) *and* one of the page's top songs among the artist's Last.fm top tracks. A namesake, or a page that can't be verified, leaves the artist out (never guess).
+- **Releases.** Read from the artist page's album and single shelves, including their "More" pages, up to the first shelf of videos, playlists or artists ("Appears on" comes after). Some titles are skipped: those with reissue, compilation, live, session or remix words (`releaseSkipWords`), and those marked "(Live)", "[Live …]" or "- Live".
+- **Tracks.** Taken from up to 3 random in-range releases per artist (album pages): only releases credited to the artist, and only tracks credited to them. They play as listed, without the matcher. Each is weighted by its rank in the artist's Last.fm top tracks where Last.fm knows it, otherwise like the 50th.
+- **Checking.** The strongest drawable artists not yet checked go first, 8 at a time, up to 120 per round, stopping once 40 per round have passed. That's about 3–4 YouTube requests per artist, cached 14 days. A failed lookup leaves the artist out for now and isn't cached.
+- **Spacing.** With the filter on, a slot falls back to the other pool before relaxing spacing (§4.6), because filtered pools are small.
+- **Known limit.** The year is YouTube Music's, which for some older albums is a reissue date with nothing in the title. Slowdive's 1993 *Souvlaki* is listed as 2008, for example. Such an album can land in the wrong decade; a Last-2-years station is affected only when the reissue itself is recent.
+- **Home.** The New releases cards (§5.1) are Tag stations with Last 2 years.
 
 ---
 
@@ -125,6 +134,7 @@ If nothing passes, **skip the pick and draw another**. Never fall back to "first
 - A failed search is never cached.
 - ±10 % / ±15 s means whichever tolerance is larger.
 - Upstream's `trackMatchScore` was considered and not used: its title threshold (Dice 0.6) is looser than this spec's.
+- Picks of a Released-filter station (§2) come with their recording from the release page and skip the matcher. The artist check there reuses its rules.
 
 ### 3.4 Queue integration (core fork)
 
@@ -208,6 +218,7 @@ Exclusions: anything I scrobbled in the last 7 days (`user.getRecentTracks`), an
 - Library and Mix: no more than 2 "new" tracks in a row.
 - If constraints can't be met (tiny pool), relax them in this order: artist spacing 12 → 6, then refill the pool with more expansion. Never stall the queue.
 - *As built (8.4):* relaxing waits for the expansion to finish. Before then a slot that can't be filled waits for the pool to grow, so only the tracks queued ahead wait, never the one playing. A slot's known/new draw is made once and kept until the slot is filled. Drawing again on every wait favoured the known pool, which is ready first, and put top artists into the first minutes of Discovery.
+- *As built (Released filter):* with a Released filter on (§2), a slot tries the other pool at full spacing before relaxing spacing. A decade's known artists within one genre can be a handful, and the usual order would repeat them every few tracks to keep the known/new share.
 
 ### 4.7 Session feedback
 
@@ -243,7 +254,7 @@ MVP (phase 4):
   - **Familiar ↔ New** (`d`)
   - **Popular ↔ Niche** (`α`)
   - **Focused ↔ Varied** (`τ`)
-  Settings persist per station in DataStore.
+  Settings persist per station in DataStore. Above the sliders (every station but Library) is a row of **Released** chips (§2), with a note that the first start takes longer. Defaults resets the sliders, not the filter.
 - A **"Start Last.fm radio"** item in the song menu, under upstream's "Start radio": one tap, no picker. Its three sliders live in Settings → Last.fm → "Last.fm song radio".
 - Now-playing / queue header shows the station name. The existing `isRadioQueue` UI ("Radio mix") already lights up because the id starts with `RD`.
 - Strings go in `composeApp/src/commonMain/composeResources/values/lfm_radio_strings.xml` (English only). This is a file of our own rather than upstream's `strings.xml`, so upstream merges never conflict on it. Compose merges every file in `values/`. Don't edit other locales; upstream translates through Crowdin.
@@ -253,7 +264,7 @@ Later: a "why this track" line in the queue ("Similar to Boards of Canada · 0.8
 
 ### 5.1 Home panel: "Last.fm Radio for you"
 
-A row under Home's first shelf (one `LFM-RADIO` line in `HomeScreen.kt`) with three cards of each of five kinds (`suggestPerKind` = 3), grouped by kind. Recent, Rediscover and Random start a Similar-to station seeded with one of the user's artists; Genre and Nearby genre start a Tag station:
+A row under Home's first shelf (one `LFM-RADIO` line in `HomeScreen.kt`) with three cards of each of six kinds (`suggestPerKind` = 3), grouped by kind. Recent, Rediscover and Random start a Similar-to station seeded with one of the user's artists; Genre, New releases and Nearby genre start a Tag station:
 
 | Card | Seed (from the user's charts, `suggestArtists` / `suggestGenres`), drawn without replacement | Station |
 |---|---|---|
@@ -261,6 +272,7 @@ A row under Home's first shelf (one `LFM-RADIO` line in `HomeScreen.kt`) with th
 | **Rediscover** | ≥ 20 all-time plays and absent from the 3-month and 7-day charts, ∝ plays | song radio's α and τ, `d` = 0.3 (mostly familiar) |
 | **Random** | uniform over the all-time top 500 | song radio's settings |
 | **Genre** | uniform over the user's top 12 genres (§2) | Tag, song radio's settings |
+| **New releases** | uniform over the user's top 12 genres, other than the Genre cards' while others remain | Tag with Released = Last 2 years (§2), song radio's settings |
 | **Nearby genre** | uniform over the up to 12 nearby genres (§2) | Tag, song radio's settings |
 
 - No artist appears twice on the panel, and a re-roll passes over the previous panel's artists and genres while others remain. A kind whose chart has too few fitting artists shows fewer cards. If the genres can't be worked out, the panel shows the artist cards only.
@@ -392,6 +404,7 @@ This is not part of the radio, but it ships in the same fork. Every song that up
 | 2026-12-14 | 8.4 | Home panel: three cards per kind (12 in all), grouped by kind; photo searches run in parallel. Panels saved in the old one-per-kind format fail to decode and are re-rolled on the next Home visit. 99 jvmTests. |
 | 2026-12-14 | 8.4 | First phone run: Discovery at high d opened with a top artist and repeated an artist within 10 tracks; at d = 1 with τ = 2 it found nothing to play. Cause: the warm-up, which the preview hides because it waits for the full expansion.<br>• **Fix (engine):** whole-library chart for known/new (§4.4); Discovery cold start with a few neighbours (§4.8); slot draws kept across waits, no relaxed spacing or out-of-draws ending while the pool grows (§4.6).<br>• 104 jvmTests, incl. warm-up tests that draw like the app on a library where most nearby artists are lightly played: opener new share ≈ d, 0 spacing violations in the first 30 at d = 0.9, d = 1 starts within 3 s with 2 in 3 matches failing. All three failed before the fix.<br>• Live preview, Discovery: pool 0 known / 300 new at d = 1 (was 241 / 59), 60 / 240 at d = 0.8; 0 spacing violations.<br>**Open:** recheck on the phone. |
 | 2026-12-14 | 8.4 | Nearby genres (§2, §5.1): `nearbyArtists` m(n) and `nearbyGenres` h(t) beside `topGenres` (one shared tag ranking), `nearbyGenresOf` in the session layer, `LastfmRadioQueue.nearbyGenres` and `RadioSuggestions.nearby`. Picker: a Nearby genres chip row under the user's genres; Home: a Nearby genre row (×3, `ArrowOutward` icon). `previewStation --station tag` prints them too.<br>• 107 jvmTests (+3: m(n) ranking and unplayed-only, own genres left out in any spelling, adjacent arcs on the synthetic ring).<br>• Live: 11 nearby genres, none of the user's own; mostly adjacent subgenres, plus a few broad parents (e.g. "rock").<br>**Open:** look in the app; a panel saved before this has no Nearby row until it re-rolls (12 h or the refresh button). |
+| 2026-12-15 | 8.4 | Released filter (§2): Any · Last 2 years · 2020s … 1980s · Before 1980 on every station but Library, plus a Home row of New releases cards (Tag + Last 2 years, §5.1).<br>• **Engine:** `Releases.kt` (presets, `yearOf`, reissue words, `verifiedArtist`), a `ReleaseCatalog` interface with a caching wrapper, and session admission (artists checked strongest first; only verified ones with an in-range release are drawable). Picks carry their recording (`RadioPick.match`), so the queue skips the matcher. With the filter on, the other pool comes before relaxed spacing (§4.6).<br>• **Core:** `YouTubeReleaseCatalog` (artist search, artist page shelves and their More pages, album pages).<br>• Home Recent cards now draw from the 3-month top 100, ∝ √plays (were the 7-day top 10, ∝ plays): the user found them repetitive.<br>• 121 jvmTests (+14), against a synthetic catalogue with namesakes, unverifiable pages, remasters, live albums and a Various Artists sampler. Every pick came from a verified, in-range original release, with 0 spacing violations on 5 filtered stations.<br>• **Live probe** of the YouTube pages: exact-name artists come first in search, and own releases sit before Videos. A namesake channel without an artist page threw in the scraper; it now counts as "not an artist" rather than a failure. B-sides, sessions and remix EPs joined the skip words. Some old albums carry a reissue year (known limit, §2).<br>**Open:** try it in the app: how long a filtered start takes on a cold cache, and how full a Last 2 years Tag station feels. `:data:jvmTest` doesn't compile because of upstream's `SyncSupportTest` (library sync), unrelated to this change. |
 
 ## 11. Open questions
 

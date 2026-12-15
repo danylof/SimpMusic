@@ -60,6 +60,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import org.simpmusic.lastfmradio.engine.Released
 import org.simpmusic.lastfmradio.engine.StationConfig
 import org.simpmusic.lastfmradio.engine.StationKind
 import org.simpmusic.lastfmradio.engine.tagKey
@@ -81,12 +82,23 @@ import simpmusic.composeapp.generated.resources.lfm_radio_not_logged_in
 import simpmusic.composeapp.generated.resources.lfm_radio_nothing_playable
 import simpmusic.composeapp.generated.resources.lfm_radio_play
 import simpmusic.composeapp.generated.resources.lfm_radio_popular
+import simpmusic.composeapp.generated.resources.lfm_radio_released
+import simpmusic.composeapp.generated.resources.lfm_radio_released_hint
+import simpmusic.composeapp.generated.resources.lfm_radio_released_nothing
 import simpmusic.composeapp.generated.resources.lfm_radio_starting
 import simpmusic.composeapp.generated.resources.lfm_radio_subtitle
 import simpmusic.composeapp.generated.resources.lfm_radio_tag
 import simpmusic.composeapp.generated.resources.lfm_radio_tag_nothing
 import simpmusic.composeapp.generated.resources.lfm_radio_varied
 import simpmusic.composeapp.generated.resources.lfm_radio_your_genres
+import simpmusic.composeapp.generated.resources.lfm_released_1980s
+import simpmusic.composeapp.generated.resources.lfm_released_1990s
+import simpmusic.composeapp.generated.resources.lfm_released_2000s
+import simpmusic.composeapp.generated.resources.lfm_released_2010s
+import simpmusic.composeapp.generated.resources.lfm_released_2020s
+import simpmusic.composeapp.generated.resources.lfm_released_any
+import simpmusic.composeapp.generated.resources.lfm_released_earlier
+import simpmusic.composeapp.generated.resources.lfm_released_recent
 import simpmusic.composeapp.generated.resources.lfm_station_discovery
 import simpmusic.composeapp.generated.resources.lfm_station_discovery_hint
 import simpmusic.composeapp.generated.resources.lfm_station_library
@@ -217,6 +229,7 @@ fun LastfmRadioSheet(
             }
 
             val tuning = state.tuning
+            if (state.kind.hasReleasedFilter) ReleasedChips(tuning.released, viewModel::setReleased)
             // Library plays only artists you've played, so its share of new artists is fixed at 0.
             if (state.kind != StationKind.LIBRARY) {
                 TuningSlider(Res.string.lfm_radio_familiar, Res.string.lfm_radio_new, tuning.newShare, 0.0..1.0, viewModel::setNewShare)
@@ -292,6 +305,42 @@ private fun GenreChips(
     }
 }
 
+/** The Released presets (SPEC §2 "Released"), with a note on the slower start once one is chosen. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReleasedChips(
+    chosen: Released,
+    onPick: (Released) -> Unit,
+) {
+    Column {
+        Text(stringResource(Res.string.lfm_radio_released), style = typo().labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (released in Released.entries) {
+                FilterChip(
+                    selected = released == chosen,
+                    onClick = { onPick(released) },
+                    label = { Text(stringResource(released.label())) },
+                )
+            }
+        }
+        if (chosen != Released.ANY) {
+            Text(stringResource(Res.string.lfm_radio_released_hint), style = typo().bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private fun Released.label(): StringResource =
+    when (this) {
+        Released.ANY -> Res.string.lfm_released_any
+        Released.RECENT -> Res.string.lfm_released_recent
+        Released.Y2020S -> Res.string.lfm_released_2020s
+        Released.Y2010S -> Res.string.lfm_released_2010s
+        Released.Y2000S -> Res.string.lfm_released_2000s
+        Released.Y1990S -> Res.string.lfm_released_1990s
+        Released.Y1980S -> Res.string.lfm_released_1980s
+        Released.EARLIER -> Res.string.lfm_released_earlier
+    }
+
 /** One slider with its two plain-language ends ("Familiar" … "New"). */
 @Composable
 internal fun TuningSlider(
@@ -327,7 +376,11 @@ private fun LastfmRadioUiState.problem(): StringResource? =
                 LastfmRadioProblem.NO_KEY -> Res.string.lfm_radio_no_key
                 LastfmRadioProblem.NOT_LOGGED_IN -> Res.string.lfm_radio_not_logged_in
                 LastfmRadioProblem.NOTHING_PLAYABLE ->
-                    if (kind == StationKind.TAG) Res.string.lfm_radio_tag_nothing else Res.string.lfm_radio_nothing_playable
+                    when {
+                        kind.hasReleasedFilter && tuning.released != Released.ANY -> Res.string.lfm_radio_released_nothing
+                        kind == StationKind.TAG -> Res.string.lfm_radio_tag_nothing
+                        else -> Res.string.lfm_radio_nothing_playable
+                    }
                 LastfmRadioProblem.NEED_ARTIST -> Res.string.lfm_radio_need_artist
                 LastfmRadioProblem.NEED_TAG -> Res.string.lfm_radio_need_tag
             }
