@@ -20,6 +20,7 @@ import org.simpmusic.lastfmradio.engine.ArtistKey
 import org.simpmusic.lastfmradio.engine.ArtistPlays
 import org.simpmusic.lastfmradio.engine.ArtistReleases
 import org.simpmusic.lastfmradio.engine.ArtistStats
+import org.simpmusic.lastfmradio.engine.Blocklist
 import org.simpmusic.lastfmradio.engine.Candidate
 import org.simpmusic.lastfmradio.engine.CatalogTrack
 import org.simpmusic.lastfmradio.engine.RadioDataSource
@@ -96,6 +97,8 @@ class RadioSession(
     restoredHistory: List<RadioPick> = emptyList(),
     /** Release years and tracks for [StationConfig.released]; without one, a filtered station finds nothing. */
     private val catalog: ReleaseCatalog? = null,
+    /** What the user blocked (SPEC §2 "Blocked"), read at every draw so a change applies to the next track. */
+    private val blocked: () -> Blocklist = { Blocklist.NONE },
 ) {
     private val drawRandom = random
     private val expandRandom = Random(random.nextLong())
@@ -287,12 +290,14 @@ class RadioSession(
             }
         val recentArtists = history.takeLast(tuning.artistSpacing).map { it.artistKey }
         val multipliers = feedback.value
+        val blocklist = blocked()
         var draws = 0
         for (rule in rules) {
             val eligible =
                 current.pool.filterTo(mutableListOf()) {
                     it.familiarity == rule.pool &&
                         it.artist !in exhausted &&
+                        !blocklist.blocksArtist(it.name) &&
                         it.artist !in batchArtists &&
                         isSpaced(it.artist, recentArtists, rule.spacing)
                 }
@@ -308,7 +313,8 @@ class RadioSession(
                 val ranks = current.releases[candidate.artist]?.lastfmRanks
                 val choice =
                     tracksFor(candidate, current)?.let { tracks ->
-                        drawRandom.pickTrack(tracks, { isExcluded(it, current) }) { rank, key ->
+                        val blockedKeys = tracks.filter { isBlocked(it, blocklist) }.mapTo(HashSet()) { TrackKey.of(it.artist, it.title) }
+                        drawRandom.pickTrack(tracks, { isExcluded(it, current) || it in blockedKeys }) { rank, key ->
                             val r = if (ranks == null) rank else ranks[key] ?: tuning.tracksPerArtist
                             trackWeight(r, current.myTrackPlays[key] ?: 0L, key in current.lovedTracks, station.kind, tuning)
                         }
@@ -346,6 +352,11 @@ class RadioSession(
         key: TrackKey,
         current: Snapshot,
     ) = key in playedTracks || key in failedMatches || key in current.recentScrobbles
+
+    private fun isBlocked(
+        track: CatalogTrack,
+        blocklist: Blocklist,
+    ) = blocklist.blocks(null, track.title, listOf(track.artist)) || track.match?.let { blocklist.blocks(it) } == true
 
     private suspend fun tracksFor(
         candidate: Candidate,
@@ -635,6 +646,7 @@ class RadioSession(
         val unchecked =
             drawable()
                 .sortedByDescending { it.adjustedScore }
+                .filterNot { blocked().blocksArtist(it.name) }
                 .map { it.artist }
                 .filter { it !in releaseChecks }
                 .take(limit)
