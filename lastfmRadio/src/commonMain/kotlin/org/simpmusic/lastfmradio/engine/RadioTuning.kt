@@ -74,6 +74,8 @@ data class RadioTuning(
     val lovedTracksLimit: Int = 1000,
     // §4.6 Sequencing
     val batchSize: Int = 10,
+    /** Tracks found before a station starts playing (§4.8); the rest of the first batch follows while it plays. */
+    val firstBatchSize: Int = 1,
     /** The same artist doesn't come back within this many tracks... */
     val artistSpacing: Int = 12,
     /** ...unless the pool is too small, then within this many. */
