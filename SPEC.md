@@ -241,6 +241,7 @@ Exclusions: anything I scrobbled in the last 7 days (`user.getRecentTracks`), an
 A full expansion costs about 60–80 API calls, which is 15–20 s at 4 req/s. That is too slow before the first song. So:
 
 1. Fetch `user.getTopArtists` (one period) and `artist.getTopTracks` for one weighted seed, then match and **play immediately**.
+   *As built:* the station plays as soon as its first track is matched (`firstBatchSize` = 1); the rest of the first batch is matched while it plays. Matching all 10 first added 5–10 s.
 2. Run the full profile and expansion in the background. Batches draw from whatever is ready (cached graph data counts) and widen as expansion completes.
 
 Targets: first track ≤ 3 s with a warm cache, ≤ 6 s cold.
