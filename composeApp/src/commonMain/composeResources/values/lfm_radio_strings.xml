@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- LFM-RADIO: fork strings. Kept out of upstream's strings.xml so merges never touch it; English only. -->
 <resources>
+    <string name="lfm_app_name" translatable="false">SimpRadio</string>
     <string name="lfm_recognised_playlist">Recognised</string>
     <string name="lfm_recognised_saving">Saving to Recognised…</string>
     <string name="lfm_recognised_saved">Saved to Recognised</string>
