@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">SimpMusic Dev</string>
+    <!-- LFM-RADIO: the fork's debug build, which is the one installed on the phone. -->
+    <string name="app_name">SimpRadio</string>
 </resources>
