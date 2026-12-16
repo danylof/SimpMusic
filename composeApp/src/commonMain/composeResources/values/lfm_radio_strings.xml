@@ -72,4 +72,16 @@
     <string name="lfm_home_nearby_reason">Next to your genres</string>
     <string name="lfm_home_fresh">New releases</string>
     <string name="lfm_home_fresh_reason">Out this year or last</string>
+    <string name="lfm_block_song">Don't play this song</string>
+    <string name="lfm_unblock_song">Play this song again</string>
+    <string name="lfm_block_artist">Don't play %1$s</string>
+    <string name="lfm_unblock_artist">Play %1$s again</string>
+    <string name="lfm_blocked_toast">Won't play again. Undo in Settings → Last.fm → Blocked.</string>
+    <string name="lfm_blocked_setting">Blocked artists and songs</string>
+    <string name="lfm_blocked_counts">%1$d artists · %2$d songs, skipped in every queue</string>
+    <string name="lfm_blocked_none">Nothing blocked. A song's menu can stop a song or an artist from playing.</string>
+    <string name="lfm_blocked_hint">Skipped in every queue: Last.fm stations, YouTube radio, albums and playlists. A song you tap yourself still plays.</string>
+    <string name="lfm_blocked_artists">Artists</string>
+    <string name="lfm_blocked_songs">Songs</string>
+    <string name="lfm_unblock">Unblock</string>
 </resources>

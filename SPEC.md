@@ -1,4 +1,5 @@
 # Last.fm Radio for SimpMusic — Specification
+| 2026-12-15 | 8.4 | Blocked artists and songs (§2, §5), and a quicker station start (§4.8).<br>• **Engine:** `Blocklist` (matching by channel id or name, featured credits, song by video or artist + base title); `RadioSession` takes it as a provider read at every draw, and the queue rejects blocked matches. 134 jvmTests (+13): blocked artists never drawn on 6 stations incl. a filtered one, blocked songs never drawn while their artists still play, a block mid-station applies from the next draw.<br>• **Core:** `BlocklistStore` (DataStore) and `BlockedQueueGuard`, which removes upcoming blocked tracks from any queue and skips a blocked one that starts. Upstream loads its DI modules without eager singletons, so each handler starts the guard with one line at the end of its class.<br>• **App:** song-menu items (song, and each of up to 3 artists) and a Settings list; `PersonOff` icon. The debug build is labelled "SimpRadio".<br>• **Start:** a station plays once its first track is matched (`firstBatchSize` = 1) instead of after 10.<br>**Open:** on the phone: block from the menu while a YouTube radio plays, an album with a blocked song, and the time to first track. The guard has no unit test (the handler interface is too wide to fake cheaply); it's checked on device. |
 
 **Status:** draft v0.1 · 2026-11-25 · owner: Danylo
 **Repo:** `danylof/SimpMusic` (fork of `maxrave-dev/SimpMusic`) + `danylof/SimpMusic-core` (fork of its `core` submodule, `maxrave-dev/core`), branch `feature/lastfm-radio` in both
@@ -55,6 +56,11 @@ These mirror the old Last.fm station types. Every station uses the same engine; 
 - **Spacing.** With the filter on, a slot falls back to the other pool before relaxing spacing (§4.6), because filtered pools are small.
 - **Known limit.** The year is YouTube Music's, which for some older albums is a reissue date with nothing in the title. Slowdive's 1993 *Souvlaki* is listed as 2008, for example. Such an album can land in the wrong decade; a Last-2-years station is affected only when the reissue itself is recent.
 - **Home.** The New releases cards (§5.1) are Tag stations with Last 2 years.
+
+**Blocked.** Artists and songs the user never wants to hear, in any queue, not only stations. Blocked from a song's menu, listed and unblocked in Settings → Last.fm. Saved in DataStore (`lfm_blocklist`).
+- **Matching** (`Blocklist` in `:lastfmRadio`). An artist matches by YouTube channel id, or by name under the matcher's rules (§3.3); a credit naming several artists ("A & B") is checked by its parts, so a blocked artist is blocked where featured too. A song matches by its video, or by artist plus base title (brackets and " - …" dropped, and a leading "Artist - " in a video title), so its other videos and versions are blocked with it.
+- **Stations.** Blocked artists leave the pool and blocked songs the track draw; a match that turns out blocked (by video or channel) is rejected and the slot drawn again. Read at every draw, so a block applies from the next track. Blocked artists are also left out of the Home charts (§5.1).
+- **Every other queue** (`BlockedQueueGuard` in `core/data`, started by one line at the end of each handler's class). Upcoming blocked tracks are removed through the handler's own `removeMediaItem`, one per queue change, only while the queue is settled and the player holds the same tracks. A blocked track that starts anyway is skipped, unless the queue was started with it (a song the user tapped). Blocking the playing track skips it.
 
 ---
 
@@ -256,6 +262,7 @@ MVP (phase 4):
   - **Focused ↔ Varied** (`τ`)
   Settings persist per station in DataStore. Above the sliders (every station but Library) is a row of **Released** chips (§2), with a note that the first start takes longer. Defaults resets the sliders, not the filter.
 - A **"Start Last.fm radio"** item in the song menu, under upstream's "Start radio": one tap, no picker. Its three sliders live in Settings → Last.fm → "Last.fm song radio".
+- Under it, **"Don't play this song"** and **"Don't play *artist*"** for each of up to 3 credited artists (§2 Blocked); on a blocked one they read "Play … again". Settings → Last.fm → "Blocked artists and songs" lists them with an unblock button each.
 - Now-playing / queue header shows the station name. The existing `isRadioQueue` UI ("Radio mix") already lights up because the id starts with `RD`.
 - Strings go in `composeApp/src/commonMain/composeResources/values/lfm_radio_strings.xml` (English only). This is a file of our own rather than upstream's `strings.xml`, so upstream merges never conflict on it. Compose merges every file in `values/`. Don't edit other locales; upstream translates through Crowdin.
 - Icons: follow upstream's Material Symbols procedure in `docs/upstream-guide.md` §"Add a New Icon".

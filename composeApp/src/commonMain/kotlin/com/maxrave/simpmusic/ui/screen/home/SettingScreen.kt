@@ -128,7 +128,7 @@ import com.maxrave.simpmusic.expect.ui.isLyricsBlurSupported
 import com.maxrave.simpmusic.expect.ui.isWallpaperDynamicColorSupported
 import com.maxrave.simpmusic.expect.ui.openEqResult
 import com.maxrave.simpmusic.expect.ui.rememberLocalNetworkPermission
-import com.maxrave.simpmusic.lastfmradio.LastfmSongRadioSetting // LFM-RADIO
+import com.maxrave.simpmusic.lastfmradio.LastfmRadioSettings // LFM-RADIO
 import com.maxrave.simpmusic.extension.formatLocalTimestamp
 import com.maxrave.simpmusic.extension.barBlurStyle
 import com.maxrave.simpmusic.extension.bytesToMB
@@ -2449,7 +2449,7 @@ fun SettingScreen(
                             switch = (lastfmScrobbleEnabled to { viewModel.setLastfmScrobbleEnabled(it) }),
                             isEnable = lastfmLoggedIn,
                         )
-                        LastfmSongRadioSetting() // LFM-RADIO
+                        LastfmRadioSettings() // LFM-RADIO: song radio defaults, blocked list
                     }
                 }
             }

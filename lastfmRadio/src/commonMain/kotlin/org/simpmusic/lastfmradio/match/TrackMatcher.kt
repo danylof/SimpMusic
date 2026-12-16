@@ -169,7 +169,7 @@ internal fun matchArtist(name: String): String {
  * The names a YouTube credit stands for: the whole credit, and its parts when it joins several
  * artists in one string ("Daft Punk & Pharrell Williams").
  */
-private fun creditNames(credit: String): Set<String> =
+internal fun creditNames(credit: String): Set<String> =
     (listOf(credit) + credit.split(CREDIT_SEPARATORS)).map(::matchArtist).filter { it.isNotEmpty() }.toSet()
 
 /** Whether [artist] is among [candidate]'s credits, by the matcher's first rule. */
