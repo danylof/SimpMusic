@@ -3,11 +3,12 @@ package org.simpmusic.lastfmradio.engine
 import kotlinx.serialization.Serializable
 import org.simpmusic.lastfmradio.match.MatchCandidate
 import org.simpmusic.lastfmradio.match.creditNames
+import org.simpmusic.lastfmradio.match.matchArtist
 import org.simpmusic.lastfmradio.match.matchTitle
 
-// What the user never wants to hear (SPEC §2 "Blocked"). It covers every queue in the app, not just
-// stations: stations leave blocked artists and songs out before drawing, and the app's queue guard
-// removes them from any other queue.
+// What the user never wants to hear (SPEC §2 "Blocked"). The app keeps the list and its screens; this is
+// the form stations and the queue guard compare with: stations leave blocked artists and songs out
+// before drawing, and the guard removes them from any other queue.
 
 /** A blocked artist: by YouTube Music channel id when known, and always by name. */
 @Serializable
@@ -39,7 +40,10 @@ data class Blocklist(
 ) {
     // Delegated properties have no backing field, so serialization leaves them out.
     private val artistIds by lazy { artists.mapNotNullTo(HashSet()) { it.id?.takeIf(String::isNotBlank) } }
-    private val artistNames by lazy { artists.flatMapTo(HashSet()) { creditNames(it.name) } }
+
+    // The whole name only: blocking "Tyler, The Creator" or "Earth, Wind & Fire" must not block "Tyler" or "Fire".
+    private val artistNames by lazy { artists.mapTo(HashSet()) { matchArtist(it.name) }.apply { remove("") } }
+
     private val songIds by lazy { songs.mapTo(HashSet()) { it.videoId } }
     private val songKeys by lazy { songs.flatMapTo(HashSet()) { songKeys(it.artists, it.title) } }
 
@@ -73,22 +77,10 @@ data class Blocklist(
     fun blocks(pick: RadioPick): Boolean =
         blocks(null, pick.title, listOf(pick.artist)) || pick.match?.let { blocks(it) } == true
 
-    /** With [artist] first; an entry for the same artist moves up rather than repeating. */
-    fun with(artist: BlockedArtist): Blocklist = copy(artists = listOf(artist) + artists.filterNot { it.sameAs(artist) })
-
-    fun without(artist: BlockedArtist): Blocklist = copy(artists = artists.filterNot { it.sameAs(artist) })
-
-    fun with(song: BlockedSong): Blocklist = copy(songs = listOf(song) + songs.filterNot { it.videoId == song.videoId })
-
-    fun without(song: BlockedSong): Blocklist = copy(songs = songs.filterNot { it.videoId == song.videoId })
-
     companion object {
         val NONE = Blocklist()
     }
 }
-
-private fun BlockedArtist.sameAs(other: BlockedArtist) =
-    (id != null && id == other.id) || creditNames(name) == creditNames(other.name)
 
 /**
  * (artist, base title) pairs for a track. A video titled "Artist - Song (Official Video)" drops its

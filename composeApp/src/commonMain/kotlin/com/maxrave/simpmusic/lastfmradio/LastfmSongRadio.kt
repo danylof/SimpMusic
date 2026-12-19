@@ -60,6 +60,7 @@ import simpmusic.composeapp.generated.resources.lfm_radio_niche
 import simpmusic.composeapp.generated.resources.lfm_radio_no_key
 import simpmusic.composeapp.generated.resources.lfm_radio_not_logged_in
 import simpmusic.composeapp.generated.resources.lfm_radio_nothing_playable
+import simpmusic.composeapp.generated.resources.lfm_radio_offline
 import simpmusic.composeapp.generated.resources.lfm_radio_popular
 import simpmusic.composeapp.generated.resources.lfm_radio_varied
 import simpmusic.composeapp.generated.resources.lfm_song_radio
@@ -140,6 +141,7 @@ internal fun StartResult.problem(): StringResource? =
         StartResult.Started -> null
         StartResult.NoApiKey -> Res.string.lfm_radio_no_key
         StartResult.NotLoggedIn -> Res.string.lfm_radio_not_logged_in
+        StartResult.Offline -> Res.string.lfm_radio_offline
         StartResult.NothingPlayable -> Res.string.lfm_radio_nothing_playable
     }
 

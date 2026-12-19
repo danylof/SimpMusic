@@ -80,6 +80,7 @@ import simpmusic.composeapp.generated.resources.lfm_radio_niche
 import simpmusic.composeapp.generated.resources.lfm_radio_no_key
 import simpmusic.composeapp.generated.resources.lfm_radio_not_logged_in
 import simpmusic.composeapp.generated.resources.lfm_radio_nothing_playable
+import simpmusic.composeapp.generated.resources.lfm_radio_offline
 import simpmusic.composeapp.generated.resources.lfm_radio_play
 import simpmusic.composeapp.generated.resources.lfm_radio_popular
 import simpmusic.composeapp.generated.resources.lfm_radio_released
@@ -375,6 +376,7 @@ private fun LastfmRadioUiState.problem(): StringResource? =
                 null -> null
                 LastfmRadioProblem.NO_KEY -> Res.string.lfm_radio_no_key
                 LastfmRadioProblem.NOT_LOGGED_IN -> Res.string.lfm_radio_not_logged_in
+                LastfmRadioProblem.OFFLINE -> Res.string.lfm_radio_offline
                 LastfmRadioProblem.NOTHING_PLAYABLE ->
                     when {
                         kind.hasReleasedFilter && tuning.released != Released.ANY -> Res.string.lfm_radio_released_nothing

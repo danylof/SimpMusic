@@ -51,6 +51,7 @@
     <string name="lfm_radio_starting">Starting… the first time can take a little while</string>
     <string name="lfm_radio_no_key">This build has no Last.fm API key</string>
     <string name="lfm_radio_not_logged_in">Log in to Last.fm in Settings first</string>
+    <string name="lfm_radio_offline">Downloaded music only is on. Turn it off in Settings to play Last.fm stations.</string>
     <string name="lfm_radio_nothing_playable">Nothing playable came back. Try again, or another station.</string>
     <string name="lfm_radio_need_artist">Enter an artist</string>
     <string name="lfm_song_radio">Start Last.fm radio</string>
@@ -73,16 +74,5 @@
     <string name="lfm_home_nearby_reason">Next to your genres</string>
     <string name="lfm_home_fresh">New releases</string>
     <string name="lfm_home_fresh_reason">Out this year or last</string>
-    <string name="lfm_block_song">Don't play this song</string>
-    <string name="lfm_unblock_song">Play this song again</string>
-    <string name="lfm_block_artist">Don't play %1$s</string>
-    <string name="lfm_unblock_artist">Play %1$s again</string>
-    <string name="lfm_blocked_toast">Won't play again. Undo in Settings → Last.fm → Blocked.</string>
-    <string name="lfm_blocked_setting">Blocked artists and songs</string>
-    <string name="lfm_blocked_counts">%1$d artists · %2$d songs, skipped in every queue</string>
-    <string name="lfm_blocked_none">Nothing blocked. A song's menu can stop a song or an artist from playing.</string>
-    <string name="lfm_blocked_hint">Skipped in every queue: Last.fm stations, YouTube radio, albums and playlists. A song you tap yourself still plays.</string>
-    <string name="lfm_blocked_artists">Artists</string>
-    <string name="lfm_blocked_songs">Songs</string>
-    <string name="lfm_unblock">Unblock</string>
+    <string name="lfm_block_description">Blocked songs and artists are skipped in every queue: Last.fm stations, radio, playlists and albums. They also stay out of Home. A song you tap yourself still plays.</string>
 </resources>

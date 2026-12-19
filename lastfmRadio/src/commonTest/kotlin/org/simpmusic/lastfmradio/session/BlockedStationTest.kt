@@ -57,7 +57,7 @@ class BlockedStationTest {
         runTest {
             val lib = SyntheticLibrary()
             val names = blockedArtists(lib)
-            val list = names.fold(Blocklist()) { acc, name -> acc.with(BlockedArtist(name)) }
+            val list = Blocklist(artists = names.map { BlockedArtist(it) })
             for (station in stations(lib)) {
                 val played = session(station, lib) { list }.draw(150).map { it.artist }.toSet()
                 assertTrue(played.none { it in names }, "${station.kind} ${station.released} played ${played.filter { it in names }}")
@@ -70,7 +70,7 @@ class BlockedStationTest {
             val lib = SyntheticLibrary()
             // Every top artist's five best songs: the ones a Library station leans on most.
             val songs = lib.profile.take(20).flatMap { a -> (0 until 5).map { r -> BlockedSong("v$a-$r", lib.title(a, r), listOf(lib.name(a))) } }
-            val list = songs.fold(Blocklist()) { acc, song -> acc.with(song) }
+            val list = Blocklist(songs = songs)
             val blockedTitles = songs.mapTo(HashSet()) { it.title }
             val picks = session(StationConfig(StationKind.LIBRARY), lib) { list }.draw(300)
             assertTrue(picks.none { it.title in blockedTitles }, "played ${picks.filter { it.title in blockedTitles }.map { it.title }}")
@@ -84,7 +84,7 @@ class BlockedStationTest {
             var list = Blocklist()
             val session = session(StationConfig(StationKind.MIX), lib) { list }
             val before = session.draw(30).map { it.artist }.toSet()
-            list = before.fold(list) { acc, name -> acc.with(BlockedArtist(name)) }
+            list = Blocklist(artists = before.map { BlockedArtist(it) })
             val after = session.draw(150).map { it.artist }
             assertTrue(after.none { it in before }, "still played ${after.filter { it in before }.toSet()}")
         }
@@ -94,7 +94,7 @@ class BlockedStationTest {
         runTest {
             val lib = SyntheticLibrary()
             val seed = lib.name(lib.profile.first())
-            val list = Blocklist().with(BlockedArtist(seed))
+            val list = Blocklist(artists = listOf(BlockedArtist(seed)))
             val picks = session(StationConfig(StationKind.SIMILAR_ARTIST, seedArtist = seed), lib) { list }.draw(60)
             assertTrue(picks.none { it.artist == seed })
         }

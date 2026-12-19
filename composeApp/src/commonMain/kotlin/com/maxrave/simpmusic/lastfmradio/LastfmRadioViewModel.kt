@@ -71,7 +71,7 @@ data class LastfmRadioUiState(
     val tuning: StationTuning get() = tunings.getValue(kind)
 }
 
-enum class LastfmRadioProblem { NO_KEY, NOT_LOGGED_IN, NOTHING_PLAYABLE, NEED_ARTIST, NEED_TAG }
+enum class LastfmRadioProblem { NO_KEY, NOT_LOGGED_IN, OFFLINE, NOTHING_PLAYABLE, NEED_ARTIST, NEED_TAG }
 
 /**
  * Holds what the picker shows and starts the chosen station through [LastfmRadioQueue].
@@ -182,6 +182,7 @@ class LastfmRadioViewModel(
                     StartResult.Started -> null
                     StartResult.NoApiKey -> LastfmRadioProblem.NO_KEY
                     StartResult.NotLoggedIn -> LastfmRadioProblem.NOT_LOGGED_IN
+                    StartResult.Offline -> LastfmRadioProblem.OFFLINE
                     StartResult.NothingPlayable -> LastfmRadioProblem.NOTHING_PLAYABLE
                 }
             _state.update { it.copy(starting = false, problem = problem) }
